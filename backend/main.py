@@ -13,10 +13,6 @@ from jose import JWTError, jwt
 from database import engine, get_db
 import models
 
-# Для VK
-from vk_miniapp_auth import VKMiniAppAuthenticator
-from vk_miniapp_auth.data import VkLaunchParams
-
 # Для Telegram
 #from teleapp_auth import get_secret_key, parse_webapp_data, validate_webapp_data
 
@@ -37,25 +33,6 @@ ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24 * 7 # Токен живет 7 дней
 
 security = HTTPBearer(auto_error=False)
-
-# Инициализация VK Auth (если ключи есть)
-vk_authenticator = None
-vk_app_id_raw = os.getenv("VK_APP_ID")
-vk_secret_raw = os.getenv("VK_SECRET_TOKEN")
-
-# Проверяем, что ID реально состоит из цифр, а не из текста-заглушки
-if vk_app_id_raw and vk_app_id_raw.isdigit() and vk_secret_raw:
-    try:
-        vk_authenticator = VKMiniAppAuthenticator(
-            app_id=int(vk_app_id_raw),
-            app_secret=vk_secret_raw,
-            ttl=timedelta(hours=1)
-        )
-        print("✅ VK Auth успешно инициализирован")
-    except Exception as e:
-        print(f"⚠️ Ошибка инициализации VK Auth: {e}")
-else:
-    print("ℹ️ VK Auth отключен (нет валидных ключей в .env)")
 
 # Инициализация TG Auth
 #telegram_secret = get_secret_key(os.getenv("TELEGRAM_BOT_TOKEN", "dummy_token"))
