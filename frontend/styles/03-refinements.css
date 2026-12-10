@@ -5405,3 +5405,144 @@ body.has-group.result-active .info-btn {
     font-size: 12px !important;
     letter-spacing: 0.04em !important;
 }
+
+/* ===== Переключатель режимов (шапка) ===== */
+.mode-switcher {
+    display: flex;
+    gap: 4px;
+    padding: 4px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    margin-left: auto;
+}
+
+.mode-btn {
+    background: transparent;
+    border: none;
+    color: #b8a2b9;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 8px 14px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    white-space: nowrap;
+}
+
+.mode-btn:hover {
+    color: #fff;
+    background: rgba(255, 255, 255, 0.05);
+}
+
+.mode-btn.active {
+    color: #271020;
+    background: linear-gradient(110deg, #ffbd7b, #ff7ca3);
+    box-shadow: 0 4px 12px rgba(255, 117, 140, 0.2);
+}
+
+@media (max-width: 820px) {
+    .mode-btn {
+        padding: 6px 10px;
+        font-size: 11px;
+    }
+
+    .mode-btn span {
+        display: none;
+    }
+
+    /* Если захочешь оставить только иконки */
+}
+
+/* ===== Экран расписания ===== */
+#schedules {
+    max-width: 900px;
+    margin: 0 auto;
+    width: 100%;
+}
+
+.schedule-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+    margin-bottom: 20px;
+}
+
+.schedule-top .big {
+    padding-bottom: 0;
+    border-bottom: none;
+    margin: 0;
+}
+
+#schedGroupBtn {
+    font-size: 13px;
+    font-weight: 800;
+    white-space: nowrap;
+}
+
+.sched-days {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    padding-bottom: 6px;
+    margin-bottom: 20px;
+    scrollbar-width: none;
+}
+
+.sched-days::-webkit-scrollbar {
+    display: none;
+}
+
+.sched-day {
+    flex: 0 0 auto;
+    padding: 8px 16px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid var(--line);
+    color: #cbb8ce;
+    font-size: 12px;
+    font-weight: 800;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.sched-day:hover {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 176, 225, 0.4);
+}
+
+.sched-day.active {
+    color: #271020;
+    background: linear-gradient(110deg, #ffbd7b, #ff7ca3);
+    border-color: transparent;
+}
+
+.sched-content {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    padding-bottom: 100px;
+}
+
+.sched-day-block {
+    background: linear-gradient(145deg, rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0.01));
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 20px;
+    padding: 16px;
+}
+
+.sched-day-block h3 {
+    margin: 0 0 12px;
+    font-size: 16px;
+    color: #ffbd82;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    padding-bottom: 8px;
+}
+
+.sched-empty {
+    text-align: center;
+    padding: 40px 20px;
+    color: #a991b0;
+    font-size: 14px;
+}

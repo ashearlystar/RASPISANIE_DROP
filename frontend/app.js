@@ -3,6 +3,8 @@ const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAl
 const API_URL = "https://raspisanie-drop.onrender.com/api";
 const TELEGRAM_CLIENT_ID = "9202983697";
 let currentUserId = null;
+let currentMode = localStorage.getItem("app_mode") || "game";
+let currentSchedDay = "all";
 let authToken = localStorage.getItem("auth_token") || null;
 
 async function apiFetch(endpoint, options = {}) {
@@ -433,10 +435,82 @@ const showStage = id => {
 
   $$(".stage").forEach(s => s.classList.toggle("active", s.id === id));
 };
+function switchMode(mode) {
+  currentMode = mode;
+  localStorage.setItem("app_mode", mode);
+
+  // Обновляем активные кнопки
+  $("#modeBtnGame").classList.toggle("active", mode === "game");
+  $("#modeBtnSchedule").classList.toggle("active", mode === "schedule");
+
+  // Показываем/скрываем нижнюю навигацию (игровое меню)
+  document.querySelector(".bar").style.display = mode === "game" ? "" : "none";
+
+  if (mode === "game") {
+    showTab("home");
+    const home = document.getElementById("home");
+    if (home) home.scrollTop = 0;
+  } else {
+    // Скрываем все игровые экраны
+    $$(".screen").forEach(s => s.classList.remove("active"));
+    $("#schedules").classList.add("active");
+    document.body.classList.remove("has-group"); // Скрываем кнопку "?" на всякий случай
+    document.body.classList.add("result-active"); // Прячем InfoBtn
+
+    // Отрисовываем расписание
+    renderScheduleScreen();
+  }
+}
+function renderScheduleScreen() {
+  const group = st.group;
+  const btn = $("#schedGroupBtn");
+
+  if (!group) {
+    btn.textContent = "Выбрать группу";
+    $("#schedContent").innerHTML = `<div class="sched-empty">Выберите группу, чтобы увидеть расписание.</div>`;
+    return;
+  }
+
+  btn.textContent = `Группа: ${group}`;
+
+  const renderDay = (d, title) => {
+    const html = lessonsHTML(group, d, 3); // part 3 = полное расписание
+    // Извлекаем только список пар без шапки
+    const match = html.match(/<div class="lesson-list[^>]*>([\s\S]*)<\/div><\/div>$/);
+    const listHTML = match ? match[1] : '<div class="sched-empty">На этот день пар нет.</div>';
+    return `<div class="sched-day-block"><h3>${title}</h3>${listHTML}</div>`;
+  };
+
+  let content = "";
+  if (currentSchedDay === "all") {
+    content = DAYS.map((day, i) => renderDay(i, day[1])).join("");
+  } else {
+    const d = parseInt(currentSchedDay);
+    content = renderDay(d, DAYS[d][1]);
+  }
+
+  $("#schedContent").innerHTML = content;
+}
 function goHome() { spinId++; spinning = false; showTab("home"); renderCases(); showStage("cases"); }
 $$(".bar [data-tab]").forEach(b => b.onclick = () => {
   if (b.dataset.tab === "home") return goHome();
   spinId++; spinning = false; showTab(b.dataset.tab);
+});
+// Переключение режимов
+$("#modeBtnGame").onclick = () => switchMode("game");
+$("#modeBtnSchedule").onclick = () => switchMode("schedule");
+
+// Выбор группы в режиме расписания
+$("#schedGroupBtn").onclick = () => openPicker();
+
+// Выбор дня недели
+$$(".sched-day").forEach(btn => {
+  btn.onclick = () => {
+    $$(".sched-day").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    currentSchedDay = btn.dataset.day;
+    renderScheduleScreen();
+  };
 });
 /* ================= GROUP LIST ================= */
 function renderGroupList(box, onPick, query = "") {
@@ -1384,6 +1458,8 @@ renderCases();
 showTab("home");
 
 loadSchedules().then(() => { renderCases(); }).catch(err => console.warn("Не удалось загрузить часть расписаний", err));
+
+switchMode(currentMode);
 
 // Управление экраном приветствия
 if (!store.get("welcomeShown", false)) {

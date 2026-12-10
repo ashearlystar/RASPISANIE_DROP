@@ -19,6 +19,11 @@
                 <img class="topbar-logo" src="assets/raspisaniedrop_big_cropped.png" alt="Raspisanie Drop">
                 <strong id="pageTitle">Главная</strong>
             </div>
+            <!-- ПЕРЕКЛЮЧАТЕЛЬ РЕЖИМОВ -->
+            <div class="mode-switcher glass pill">
+                <button id="modeBtnSchedule" class="mode-btn" type="button">📅 Расписание</button>
+                <button id="modeBtnGame" class="mode-btn active" type="button">🎮 Игра</button>
+            </div>
         </header>
         <div id="wallet" class="glass pill">
             <img src="assets/icons/coin.svg" alt>
@@ -411,6 +416,24 @@
                 сундук
             </p>
             <div id="groups" class="list"></div>
+        </section>
+        <!-- ЭКРАН РАСПИСАНИЯ -->
+        <section id="schedules" class="screen scroll">
+            <div class="schedule-top">
+                <h2 class="big">Расписание</h2>
+                <button id="schedGroupBtn" class="glass pill chipb on" type="button">Группа: —</button>
+            </div>
+            <div id="schedDays" class="sched-days">
+                <button class="sched-day active" data-day="all">Вся неделя</button>
+                <button class="sched-day" data-day="0">ПН</button>
+                <button class="sched-day" data-day="1">ВТ</button>
+                <button class="sched-day" data-day="2">СР</button>
+                <button class="sched-day" data-day="3">ЧТ</button>
+                <button class="sched-day" data-day="4">ПТ</button>
+                <button class="sched-day" data-day="5">СБ</button>
+            </div>
+            <div id="schedContent" class="sched-content">
+                <!-- Сюда будем рендерить расписание --></div>
         </section>
     </main>
     <nav class="bar">
