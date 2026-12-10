@@ -1180,37 +1180,43 @@ $("#name").oninput = e => { st.name = e.target.value; store.set("name", st.name)
 /* ================= START ================= */
 
 async function initServerSync() {
-  // Ждем полсекунды, чтобы vkBridge успел загрузиться в iframe ВК
-  await new Promise(r => setTimeout(r, 500));
-
   if (!authToken) {
     document.getElementById("loginModal").style.display = "grid";
-    
-    // Надежная проверка: есть ли объект vkBridge или мы внутри iframe ВК
-    const isVK = typeof window.vkBridge !== 'undefined' || document.referrer.includes('vk.com');
+
+    // ЖЕЛЕЗОБЕТОННАЯ ПРОВЕРКА: ищем vk_app_id в URL или смотрим, откуда пришел запрос
+    const isVK = window.location.href.includes('vk_app_id=') ||
+      document.referrer.includes('vk.com') ||
+      document.referrer.includes('vk.ru');
 
     if (isVK) {
       // === РЕЖИМ ВКОНТАКТЕ ===
       document.getElementById("vkLoginBtn").style.display = "block";
       document.getElementById("tg-login-container").style.display = "none"; // Убиваем ТГ
-      
-      try {
-        await vkBridge.send('VKWebAppInit');
-        loginWithVK(); // Автоматически входим
-      } catch(e) {
-        console.error("VK Init Error:", e);
-      }
+
+      // Ждем пару секунд, чтобы vkBridge успел загрузиться
+      setTimeout(async () => {
+        if (window.vkBridge) {
+          try {
+            await vkBridge.send('VKWebAppInit');
+            loginWithVK(); // Автоматически входим
+          } catch (e) {
+            console.error("VK Init Error:", e);
+          }
+        } else {
+          console.error("VK Bridge так и не загрузился. Проверь CDN.");
+        }
+      }, 1000);
+
     } else {
       // === РЕЖИМ ОБЫЧНОГО БРАУЗЕРА ===
       document.getElementById("vkLoginBtn").style.display = "none";
       document.getElementById("tg-login-container").style.display = "flex";
-      
-      // Динамически загружаем Telegram ТОЛЬКО здесь
+
       if (!window.TelegramLoginWidget) {
         const script = document.createElement('script');
         script.src = "https://telegram.org/js/telegram-widget.js?22";
         script.async = true;
-        script.setAttribute('data-telegram-login', 'RaspisanieD_bot'); // Имя бота
+        script.setAttribute('data-telegram-login', 'RaspisanieD_bot');
         script.setAttribute('data-size', 'large');
         script.setAttribute('data-radius', '14');
         script.setAttribute('data-onauth', 'onTelegramAuth(user)');
