@@ -90,25 +90,31 @@ async def auth_vk_oauth(request: Request, db: Session = Depends(get_db)):
         raise HTTPException(status_code=400, detail="Нет токена или ID от VK")
         
     name = f"VK_{vk_id}"
+    
+    # Запрашиваем имя через НОВЫЙ API от VK ID
+    vk_app_id = os.getenv("VK_APP_ID") # Твой ID 54956873
+    
     try:
         async with httpx.AsyncClient() as client:
-            user_resp = await client.get(
-                "https://api.vk.com/method/users.get",
-                params={
-                    "user_ids": vk_id,
-                    "access_token": access_token_vk,
-                    "v": "5.199"
+            user_resp = await client.post(
+                "https://id.vk.com/oauth2/user_info",
+                data={
+                    "client_id": vk_app_id,
+                    "access_token": access_token_vk
                 }
             )
             user_data = user_resp.json()
-        if user_data.get("response") and len(user_data["response"]) > 0:
-            u = user_data["response"][0]
-            full_name = f"{u.get('first_name', '')} {u.get('last_name', '')}".strip()
-            if full_name:
-                name = full_name
+            print(f"Ответ от VK ID: {user_data}") # Для отладки
+            
+            if "user" in user_data:
+                u = user_data["user"]
+                full_name = f"{u.get('first_name', '')} {u.get('last_name', '')}".strip()
+                if full_name:
+                    name = full_name
     except Exception as e:
         print(f"Не удалось получить имя VK: {e}")
 
+    # Ищем или создаем пользователя
     user = db.query(models.User).filter(models.User.vk_id == vk_id).first()
     if not user:
         user = models.User(vk_id=vk_id, name=name)
@@ -116,6 +122,7 @@ async def auth_vk_oauth(request: Request, db: Session = Depends(get_db)):
         db.commit()
         db.refresh(user)
     else:
+        # Обновляем дефолтное имя на реальное, если оно было VK_id
         if user.name.startswith("VK_") or user.name.startswith("id_"):
             user.name = name
             db.commit()
@@ -230,3 +237,13 @@ def save_my_state(state: SaveStateSchema, user_id: int = Depends(get_current_use
         
     db.commit()
     return {"status": "success"}
+
+# === ВРЕМЕННЫЙ ЭНДПОИНТ ДЛЯ СБРОСА БАЗЫ (УДАЛИТЬ ПОСЛЕ ТЕСТОВ) ===
+@app.get("/api/admin/reset")
+def reset_database(db: Session = Depends(get_db)):
+    # Удаляем все записи из всех таблиц
+    db.query(models.InventoryItem).delete()
+    db.query(models.HistoryLog).delete()
+    db.query(models.User).delete()
+    db.commit()
+    return {"status": "success", "message": "База данных полностью очищена! Все пользователи удалены."}
