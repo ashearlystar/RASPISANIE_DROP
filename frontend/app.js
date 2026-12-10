@@ -1181,39 +1181,58 @@ $("#name").oninput = e => { st.name = e.target.value; store.set("name", st.name)
 
 // Новая функция загрузки с сервера
 async function initServerSync() {
-  // 1. Если нет токена — делаем тестовый вход
+  // 1. Проверяем, не авторизованы ли мы
   if (!authToken) {
     document.getElementById("loginModal").style.display = "grid";
 
-    // Проверяем, открыто ли приложение внутри ВК (VK Mini App)
-    if (window.vkBridge) {
+    // Проверяем, открыто ли приложение внутри ВК (vkBridge существует или мы на домене vk.com)
+    const isVK = !!window.vkBridge || window.location.href.includes('vk.com') || window.location.href.includes('vk.ru');
+
+    if (isVK) {
+      // === РЕЖИМ ВКОНТАКТЕ ===
+      document.getElementById("vkLoginBtn").style.display = "block";
+      document.getElementById("tg-login-container").style.display = "none"; // Скрываем ТГ
+
       try {
         await vkBridge.send('VKWebAppInit');
-        // Если мы в ВК, показываем кнопку входа через ВК
-        document.getElementById("vkLoginBtn").style.display = "block";
-        document.getElementById("tg-login-container").style.display = "none";
+        // Автоматически запускаем вход через ВК
+        loginWithVK();
       } catch (e) {
-        console.log("Не ВК");
+        console.error("VK Init Error:", e);
+      }
+    } else {
+      // === РЕЖИМ ОБЫЧНОГО БРАУЗЕРА ===
+      document.getElementById("vkLoginBtn").style.display = "none";
+      document.getElementById("tg-login-container").style.display = "flex";
+
+      // Динамически загружаем виджет Telegram, чтобы он не мешал ВК
+      if (!window.TelegramLoginWidget) {
+        const script = document.createElement('script');
+        script.src = "https://telegram.org/js/telegram-widget.js?22";
+        script.async = true;
+        script.setAttribute('data-telegram-login', 'RaspisanieD_bot'); // УКАЖИ ИМЯ СВОЕГО БОТА
+        script.setAttribute('data-size', 'large');
+        script.setAttribute('data-radius', '14');
+        script.setAttribute('data-onauth', 'onTelegramAuth(user)');
+        script.setAttribute('data-request-access', 'write');
+        document.getElementById("tg-login-container").appendChild(script);
       }
     }
-    return; // Ждем, пока пользователь нажмет кнопку входа
+    return; // Ждем, пока пользователь нажмет кнопку
   }
 
-  // 2. Идем за данными
+  // 2. Загружаем данные (если токен уже есть)
   try {
     const stateRes = await apiFetch("/users/me/state");
 
-    // ЕСЛИ СЕРВЕР НЕ НАШЕЛ ПОЛЬЗОВАТЕЛЯ (404), ЗНАЧИТ ТОКЕН УСТАРЕЛ
     if (stateRes.status === 404 || stateRes.status === 401) {
-      console.warn("Токен устарел или БД очищена. Переавторизовываемся...");
       localStorage.removeItem("auth_token");
       authToken = null;
-      return initServerSync(); // Рекурсивно запускаем заново
+      return initServerSync(); // Если токен протух, запускаем заново
     }
 
     if (stateRes.ok) {
       const state = await stateRes.json();
-
       st.name = state.name;
       coins = state.coins;
       Object.assign(tele, state.tele);
@@ -1226,6 +1245,7 @@ async function initServerSync() {
       renderCases();
       renderTele();
       renderProfile();
+      document.getElementById("loginModal").style.display = "none"; // Скрываем окно входа
       console.log("✅ Прогресс успешно загружен с сервера!");
     }
   } catch (err) {
@@ -1670,9 +1690,9 @@ window.onTelegramAuth = async function (user) {
     if (res.ok) {
       authToken = data.access_token;
       localStorage.setItem("auth_token", authToken);
-      
+
       // Прячем окно входа
-      document.getElementById("loginModal").style.display = "none"; 
+      document.getElementById("loginModal").style.display = "none";
       initServerSync(); // Загружаем прогресс
     }
   } catch (e) {

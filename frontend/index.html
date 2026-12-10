@@ -366,266 +366,266 @@
             <div class="glass pbox" style="text-align: center; max-width: 400px;">
                 <h2 class="big" style="align-self: center;">Вход в игру</h2>
                 <p class="label small" style="margin-bottom: 20px;">Войди, чтобы сохранять свой прогресс и открывать кейсы на любом устройстве!</p>
-                <!-- Кнопка Telegram -->
-                <div id="tg-login-container" style="display: flex; justify-content: center; margin-bottom: 15px;">
-                    <script
-                        async
-                        src="https://telegram.org/js/telegram-widget.js?22"
-                        data-telegram-login="raspisanieD_bot"
-                        data-size="large"
-                        data-radius="14"
-                        data-onauth="onTelegramAuth(user)"
-                        data-request-access="write"
-                    ></script>
-                </div>
-                <!-- Кнопка VK (появится только если мы внутри VK) -->
-                <button
-                    id="vkLoginBtn"
-                    class="btn glass"
-                    type="button"
-                    onclick="loginWithVK()"
-                    style="width: 100%; display: none; margin-bottom: 15px; background: #0077FF; color: white;"
-                >
-                    Войти через VK
-                </button>
-                <button
-                    id="guestLoginBtn"
-                    class="btn glass small"
-                    type="button"
-                    style="width: 100%;"
-                >
-                    Играть как гость (без сохранения)
-                </button>
+                <!-- Кнопка Telegram (скрипт загрузится динамически из app.js) -->
+                <div id="tg-login-container" style="display: flex; justify-content: center; margin-bottom: 15px;"></div>
+                <script
+                    async
+                    src="https://telegram.org/js/telegram-widget.js?22"
+                    data-telegram-login="raspisanieD_bot"
+                    data-size="large"
+                    data-radius="14"
+                    data-onauth="onTelegramAuth(user)"
+                    data-request-access="write"
+                ></script>
             </div>
-        </div>
-        <section id="profile" class="screen scroll">
-            <button id="avatar" class="glass round avatar">
-                <img src="assets/av1.svg" alt>
-            </button>
-            <input
-                id="name"
-                class="glass pill input"
-                maxlength="24"
-                placeholder="Имя"
+            <!-- Кнопка VK (появится только если мы внутри VK) -->
+            <button
+                id="vkLoginBtn"
+                class="btn glass"
+                type="button"
+                onclick="loginWithVK()"
+                style="width: 100%; display: none; margin-bottom: 15px; background: #0077FF; color: white;"
             >
-            <div id="pGroup" class="glass tint pill chip"></div>
-            <h2>
-                История
+                Войти через VK
+            </button>
+            <button
+                id="guestLoginBtn"
+                class="btn glass small"
+                type="button"
+                style="width: 100%;"
+            >
+                Играть как гость (без сохранения)
+            </button>
+        </div>
+    </div>
+    <section id="profile" class="screen scroll">
+        <button id="avatar" class="glass round avatar">
+            <img src="assets/av1.svg" alt>
+        </button>
+        <input
+            id="name"
+            class="glass pill input"
+            maxlength="24"
+            placeholder="Имя"
+        >
+        <div id="pGroup" class="glass tint pill chip"></div>
+        <h2>
+            История
                 круток
-            </h2>
-            <div id="history" class="list"></div>
-            <button id="logoutBtn" class="btn glass small" style="margin-top: 20px; opacity: 0.7;">Выйти из аккаунта</button>
-        </section>
-        <section id="settings" class="screen scroll">
-            <h2 class="big">Настройки</h2>
-            <button id="howToPlayBtn" class="btn glass green how-to-play-btn" type="button">
-                <span class="btn-star">✦</span>
-                <span class="btn-main">
-                    Как играть
-                    <small>полное руководство по механикам</small>
-                </span>
-            </button>
-            <h3>Группа</h3>
-            <p class="label small">
-                Смена группы начинает новый
+        </h2>
+        <div id="history" class="list"></div>
+        <button id="logoutBtn" class="btn glass small" style="margin-top: 20px; opacity: 0.7;">Выйти из аккаунта</button>
+    </section>
+    <section id="settings" class="screen scroll">
+        <h2 class="big">Настройки</h2>
+        <button id="howToPlayBtn" class="btn glass green how-to-play-btn" type="button">
+            <span class="btn-star">✦</span>
+            <span class="btn-main">
+                Как играть
+                <small>полное руководство по механикам</small>
+            </span>
+        </button>
+        <h3>Группа</h3>
+        <p class="label small">
+            Смена группы начинает новый
                 сундук
+        </p>
+        <div id="groups" class="list"></div>
+    </section>
+</main>
+<nav class="bar">
+    <div class="sidebar-brand">
+        <img class="sidebar-logo" src="assets/raspisaniedrop_big_cropped.png" alt="Raspisanie Drop">
+    </div>
+    <div class="bar-in">
+        <button class="glass round ico" data-tab="profile" aria-label="Профиль">
+            <img src="assets/icons/profile.svg" alt>
+            <span class="nav-label">Профиль</span>
+        </button>
+        <button class="glass round ico" data-tab="inventory" aria-label="Инвентарь">
+            <img src="assets/icons/inventory.svg" alt>
+            <span class="nav-label">Инвентарь</span>
+        </button>
+        <button class="glass pill home active" data-tab="home" aria-label="Главная">
+            <img class="home-nav-icon" src="assets/icons/home.svg" alt>
+            <span class="nav-label">Главная</span>
+        </button>
+        <button class="glass round ico" data-tab="upgrader" aria-label="Upgrader">
+            <img src="assets/icons/upgrader.svg" alt>
+            <span class="nav-label">Upgrader</span>
+        </button>
+        <button class="glass round ico" data-tab="contracts" aria-label="Контракты">
+            <img src="assets/icons/contracts.svg" alt>
+            <span class="nav-label">Контракты</span>
+        </button>
+        <button class="glass round ico" data-tab="telifon" aria-label="Телифон">
+            <img src="assets/icons/telifon.svg" alt="TELIFON">
+            <span class="nav-label">Телифон</span>
+        </button>
+        <button class="glass round ico" data-tab="settings" aria-label="Настройки">
+            <img src="assets/icons/settings.svg" alt>
+            <span class="nav-label">Настройки</span>
+        </button>
+    </div>
+    <div class="rail-bottom">
+        <div class="rail-avatar">
+            <img id="railAvatarImg" src="assets/av1.svg" alt>
+        </div>
+        <div class="rail-user">
+            <b id="railUser">Студент</b>
+            <small id="railGroup">Группа не выбрана</small>
+        </div>
+    </div>
+</nav>
+<button
+    id="infoBtn"
+    class="info-btn"
+    type="button"
+    aria-label="Информация"
+>?</button>
+<div
+    id="infoModal"
+    class="picker"
+    role="dialog"
+    aria-modal="true"
+>
+    <div class="glass pbox info-modal-box">
+        <button
+            id="infoModalClose"
+            class="info-close"
+            type="button"
+            aria-label="Закрыть"
+        >✕</button>
+        <h2 id="infoTitle" class="big"></h2>
+        <div id="infoBody" class="info-body"></div>
+    </div>
+</div>
+<div
+    id="welcomeModal"
+    class="picker"
+    role="dialog"
+    aria-modal="true"
+>
+    <div class="glass pbox welcome-modal-box">
+        <button
+            id="welcomeClose"
+            class="info-close"
+            type="button"
+            aria-label="Закрыть"
+        >✕</button>
+        <h2 class="big">Как играть</h2>
+        <div class="info-body">
+            <p>
+                Добро пожаловать в
+                <b>Raspisanie Drop</b>
+                ! Кратко — что тут делать:
             </p>
-            <div id="groups" class="list"></div>
-        </section>
-    </main>
-    <nav class="bar">
-        <div class="sidebar-brand">
-            <img class="sidebar-logo" src="assets/raspisaniedrop_big_cropped.png" alt="Raspisanie Drop">
+            <ol class="info-steps">
+                <li>
+                    Тапай на
+                    <b>телифон</b>
+                    (вкладка «Телифон») → получаешь
+                    <b>шышиш</b>
+                    .
+                </li>
+                <li>
+                    Открывай
+                    <b>кейсы расписаний</b>
+                    на «Главной» (10 шышиш) → собирай части: верх, середину (при наличии), низ.
+                </li>
+                <li>
+                    Собирай
+                    <b>полные расписания</b>
+                    из частей в «Инвентаре».
+                </li>
+                <li>
+                    Корми телифон раз в день
+                    <b>полным расписанием</b>
+                    → получаешь
+                    <b>телифокоины</b>
+                    .
+                </li>
+                <li>
+                    Копи телифокоины и открывай
+                    <b>коллекционные кейсы</b>
+                    со скинами (Телифон → «Коллекции кейсов»).
+                </li>
+                <li>Скины можно использовать, снимать или продавать — они хранятся в «Мои скины».</li>
+            </ol>
+            <p class="info-muted">
+                Бонус:
+                <b>Upgrader</b>
+                повышает редкость расписания с шансом,
+                <b>Контракты</b>
+                обменивают 10 одинаковых расписаний на более редкое. Кнопка
+                <b>«?»</b>
+                в правом нижнем углу объясняет любой экран.
+            </p>
         </div>
-        <div class="bar-in">
-            <button class="glass round ico" data-tab="profile" aria-label="Профиль">
-                <img src="assets/icons/profile.svg" alt>
-                <span class="nav-label">Профиль</span>
-            </button>
-            <button class="glass round ico" data-tab="inventory" aria-label="Инвентарь">
-                <img src="assets/icons/inventory.svg" alt>
-                <span class="nav-label">Инвентарь</span>
-            </button>
-            <button class="glass pill home active" data-tab="home" aria-label="Главная">
-                <img class="home-nav-icon" src="assets/icons/home.svg" alt>
-                <span class="nav-label">Главная</span>
-            </button>
-            <button class="glass round ico" data-tab="upgrader" aria-label="Upgrader">
-                <img src="assets/icons/upgrader.svg" alt>
-                <span class="nav-label">Upgrader</span>
-            </button>
-            <button class="glass round ico" data-tab="contracts" aria-label="Контракты">
-                <img src="assets/icons/contracts.svg" alt>
-                <span class="nav-label">Контракты</span>
-            </button>
-            <button class="glass round ico" data-tab="telifon" aria-label="Телифон">
-                <img src="assets/icons/telifon.svg" alt="TELIFON">
-                <span class="nav-label">Телифон</span>
-            </button>
-            <button class="glass round ico" data-tab="settings" aria-label="Настройки">
-                <img src="assets/icons/settings.svg" alt>
-                <span class="nav-label">Настройки</span>
-            </button>
-        </div>
-        <div class="rail-bottom">
-            <div class="rail-avatar">
-                <img id="railAvatarImg" src="assets/av1.svg" alt>
-            </div>
-            <div class="rail-user">
-                <b id="railUser">Студент</b>
-                <small id="railGroup">Группа не выбрана</small>
-            </div>
-        </div>
-    </nav>
-    <button
-        id="infoBtn"
-        class="info-btn"
-        type="button"
-        aria-label="Информация"
-    >?</button>
-    <div
-        id="infoModal"
-        class="picker"
-        role="dialog"
-        aria-modal="true"
-    >
-        <div class="glass pbox info-modal-box">
-            <button
-                id="infoModalClose"
-                class="info-close"
-                type="button"
-                aria-label="Закрыть"
-            >✕</button>
-            <h2 id="infoTitle" class="big"></h2>
-            <div id="infoBody" class="info-body"></div>
-        </div>
+        <button id="welcomeOk" class="btn glass green" type="button">Понятно, играем!</button>
     </div>
-    <div
-        id="welcomeModal"
-        class="picker"
-        role="dialog"
-        aria-modal="true"
-    >
-        <div class="glass pbox welcome-modal-box">
-            <button
-                id="welcomeClose"
-                class="info-close"
-                type="button"
-                aria-label="Закрыть"
-            >✕</button>
-            <h2 class="big">Как играть</h2>
-            <div class="info-body">
-                <p>
-                    Добро пожаловать в
-                    <b>Raspisanie Drop</b>
-                    ! Кратко — что тут делать:
-                </p>
-                <ol class="info-steps">
-                    <li>
-                        Тапай на
-                        <b>телифон</b>
-                        (вкладка «Телифон») → получаешь
-                        <b>шышиш</b>
-                        .
-                    </li>
-                    <li>
-                        Открывай
-                        <b>кейсы расписаний</b>
-                        на «Главной» (10 шышиш) → собирай части: верх, середину (при наличии), низ.
-                    </li>
-                    <li>
-                        Собирай
-                        <b>полные расписания</b>
-                        из частей в «Инвентаре».
-                    </li>
-                    <li>
-                        Корми телифон раз в день
-                        <b>полным расписанием</b>
-                        → получаешь
-                        <b>телифокоины</b>
-                        .
-                    </li>
-                    <li>
-                        Копи телифокоины и открывай
-                        <b>коллекционные кейсы</b>
-                        со скинами (Телифон → «Коллекции кейсов»).
-                    </li>
-                    <li>Скины можно использовать, снимать или продавать — они хранятся в «Мои скины».</li>
-                </ol>
-                <p class="info-muted">
-                    Бонус:
-                    <b>Upgrader</b>
-                    повышает редкость расписания с шансом,
-                    <b>Контракты</b>
-                    обменивают 10 одинаковых расписаний на более редкое. Кнопка
-                    <b>«?»</b>
-                    в правом нижнем углу объясняет любой экран.
-                </p>
-            </div>
-            <button id="welcomeOk" class="btn glass green" type="button">Понятно, играем!</button>
-        </div>
-    </div>
-    <footer id="siteFooter" class="site-footer" hidden>
-        <p class="site-footer-disclaimer">
-            ВНИМАНИЕ: RASPISANIE DROP — это бесплатная игра и мем. 
+</div>
+<footer id="siteFooter" class="site-footer" hidden>
+    <p class="site-footer-disclaimer">
+        ВНИМАНИЕ: RASPISANIE DROP — это бесплатная игра и мем. 
             Все совпадения с реальными рулетками случайны, а TELIFON CORP. 
             — плод нашей фантазии. 
             Проект не является азартной игрой в соответствии с ФЗ-244: 
             ставок нет, реальные деньги не используются, вывести предметы невозможно. 
             Берегите себя и свое расписание.
+    </p>
+    <p class="site-footer-contact">
+        Обратная связь и отзывы:
+        <a href="mailto:ТВОЯ@ПОЧТА">itsashearly@gmail.com</a>
+    </p>
+</footer>
+<div
+    id="adModal"
+    class="picker"
+    role="dialog"
+    aria-modal="true"
+>
+    <div class="glass pbox ad-modal-box">
+        <button
+            id="adModalClose"
+            class="info-close"
+            type="button"
+            aria-label="Закрыть"
+            disabled
+        >✕</button>
+        <h2 class="big" style="text-align: center; margin-bottom: 4px;">Подпишись на Telegram</h2>
+        <p class="label small" style="text-align: center; margin: 0 0 6px;">
+            За просмотр ты получишь
+            <b style="color:#ff9c4a">+100 шышиш</b>
         </p>
-        <p class="site-footer-contact">
-            Обратная связь и отзывы:
-            <a href="mailto:ТВОЯ@ПОЧТА">itsashearly@gmail.com</a>
-        </p>
-    </footer>
-    <div
-        id="adModal"
-        class="picker"
-        role="dialog"
-        aria-modal="true"
-    >
-        <div class="glass pbox ad-modal-box">
-            <button
-                id="adModalClose"
-                class="info-close"
-                type="button"
-                aria-label="Закрыть"
-                disabled
-            >✕</button>
-            <h2 class="big" style="text-align: center; margin-bottom: 4px;">Подпишись на Telegram</h2>
-            <p class="label small" style="text-align: center; margin: 0 0 6px;">
-                За просмотр ты получишь
-                <b style="color:#ff9c4a">+100 шышиш</b>
-            </p>
-            <div class="ad-qr-wrap">
-                <img src="assets/adQR.png" alt="QR-код Telegram-канала" class="ad-qr">
-            </div>
-            <p class="ad-hint" id="adHint">
-                Закрыть можно через
-                <b id="adCountdown">20</b>
-                сек.
-            </p>
-            <button id="adClaimBtn" class="btn glass green" disabled>Подождите...</button>
-            <a
-                href="https://t.me/aitebetashstar"
-                target="_blank"
-                rel="noopener"
-                class="ad-link"
-            >Открыть в Telegram</a>
+        <div class="ad-qr-wrap">
+            <img src="assets/adQR.png" alt="QR-код Telegram-канала" class="ad-qr">
         </div>
+        <p class="ad-hint" id="adHint">
+            Закрыть можно через
+            <b id="adCountdown">20</b>
+            сек.
+        </p>
+        <button id="adClaimBtn" class="btn glass green" disabled>Подождите...</button>
+        <a
+            href="https://t.me/aitebetashstar"
+            target="_blank"
+            rel="noopener"
+            class="ad-link"
+        >Открыть в Telegram</a>
     </div>
-    <script src="app.js"></script>
-    <!-- VK Bridge -->
-    <script src="https://unpkg.com/@vkontakte/vk-bridge/dist/browser.min.js"></script>
-    <!-- Telegram Widget (замени YOUR_BOT на имя своего бота) -->
-    <script
-        async
-        src="https://telegram.org/js/telegram-widget.js?22"
-        data-telegram-login="YOUR_BOT"
-        data-size="large"
-        data-onauth="onTelegramAuth(user)"
-        data-request-access="write"
-    ></script>
+</div>
+<script src="app.js"></script>
+<!-- VK Bridge -->
+<script src="https://unpkg.com/@vkontakte/vk-bridge/dist/browser.min.js"></script>
+<!-- Telegram Widget (замени YOUR_BOT на имя своего бота) -->
+<script
+    async
+    src="https://telegram.org/js/telegram-widget.js?22"
+    data-telegram-login="YOUR_BOT"
+    data-size="large"
+    data-onauth="onTelegramAuth(user)"
+    data-request-access="write"
+></script>
 </body>
 </html>
