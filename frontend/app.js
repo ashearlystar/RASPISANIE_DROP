@@ -1229,7 +1229,7 @@ async function initServerSync() {
       }, 1000);
     }
   } else {
-    // === РЕЖИМ ОБЫЧНОГО БРАУЗЕРА ===
+    // === РЕЖИМ ОБЫЧНОГО БРАУЗЕРА (САЙТ VERCEL) ===
     document.getElementById("vk-id-container").style.display = "flex";
     document.getElementById("tg-login-container").style.display = "flex";
 
@@ -1238,20 +1238,20 @@ async function initServerSync() {
       const VKID = window.VKIDSDK;
 
       VKID.Config.init({
-        app: 54956873, // НОВЫЙ ID ИЗ КОДА ВК!
+        app: 54956873, // Твой НОВЫЙ ID от VK ID
         redirectUrl: 'https://raspisanie-drop-web-main.vercel.app/',
         responseMode: VKID.ConfigResponseMode.Callback,
         source: VKID.ConfigSource.LOWCODE,
-        scope: 'vkid.personal_info', // Запрашиваем имя и аватар
+        scope: 'vkid.personal_info',
       });
 
-      // Очищаем контейнер перед рендером (чтобы не дублировалось)
+      // Очищаем контейнер, чтобы не было дублей при перезагрузке
       document.getElementById("vk-id-container").innerHTML = "";
 
       const oneTap = new VKID.OneTap();
       oneTap.render({
         container: document.getElementById("vk-id-container"),
-        showAlternativeLogin: true, // Показываем как кнопку
+        showAlternativeLogin: true, // Показываем как обычную кнопку
         scheme: VKID.Scheme.DARK // Темная тема под твой дизайн
       })
         .on(VKID.WidgetEvents.ERROR, (err) => console.error("VK ID Error:", err))
@@ -1259,7 +1259,7 @@ async function initServerSync() {
           const code = payload.code;
           const deviceId = payload.device_id;
 
-          // Меняем код на токен
+          // Обмениваем код на токен (это делает SDK ВК)
           VKID.Auth.exchangeCode(code, deviceId)
             .then(async (data) => {
               // Отправляем токен на наш бэкенд
@@ -1286,7 +1286,7 @@ async function initServerSync() {
         });
     }
 
-    // Загружаем Telegram (оставляем как было)
+    // Загружаем виджет Telegram (оставляем как было)
     if (!window.TelegramLoginWidget) {
       const script = document.createElement('script');
       script.src = "https://telegram.org/js/telegram-widget.js?22";
@@ -1300,36 +1300,49 @@ async function initServerSync() {
     }
   }
 
-  // 2. Загружаем данные (если токен уже есть)
-  try {
-    const stateRes = await apiFetch("/users/me/state");
-
-    if (stateRes.status === 404 || stateRes.status === 401) {
-      localStorage.removeItem("auth_token");
-      authToken = null;
-      return initServerSync(); // Если токен протух, запускаем заново
-    }
-
-    if (stateRes.ok) {
-      const state = await stateRes.json();
-      st.name = state.name;
-      coins = state.coins;
-      Object.assign(tele, state.tele);
-      rounds = state.rounds;
-      collectionDropped = state.collectionDropped;
-      st.group = state.group;
-      inv = state.inventory;
-
-      save();
-      renderCases();
-      renderTele();
-      renderProfile();
-      document.getElementById("loginModal").style.display = "none"; // Скрываем окно входа
-      console.log("✅ Прогресс успешно загружен с сервера!");
-    }
-  } catch (err) {
-    console.error("❌ Не удалось подключиться к серверу.", err);
+  // Загружаем Telegram (оставляем как было)
+  if (!window.TelegramLoginWidget) {
+    const script = document.createElement('script');
+    script.src = "https://telegram.org/js/telegram-widget.js?22";
+    script.async = true;
+    script.setAttribute('data-telegram-login', 'RaspisanieD_bot');
+    script.setAttribute('data-size', 'large');
+    script.setAttribute('data-radius', '14');
+    script.setAttribute('data-onauth', 'onTelegramAuth(user)');
+    script.setAttribute('data-request-access', 'write');
+    document.getElementById("tg-login-container").appendChild(script);
   }
+}
+
+// 2. Загружаем данные (если токен уже есть)
+try {
+  const stateRes = await apiFetch("/users/me/state");
+
+  if (stateRes.status === 404 || stateRes.status === 401) {
+    localStorage.removeItem("auth_token");
+    authToken = null;
+    return initServerSync(); // Если токен протух, запускаем заново
+  }
+
+  if (stateRes.ok) {
+    const state = await stateRes.json();
+    st.name = state.name;
+    coins = state.coins;
+    Object.assign(tele, state.tele);
+    rounds = state.rounds;
+    collectionDropped = state.collectionDropped;
+    st.group = state.group;
+    inv = state.inventory;
+
+    save();
+    renderCases();
+    renderTele();
+    renderProfile();
+    document.getElementById("loginModal").style.display = "none"; // Скрываем окно входа
+    console.log("✅ Прогресс успешно загружен с сервера!");
+  }
+} catch (err) {
+  console.error("❌ Не удалось подключиться к серверу.", err);
 }
 
 // Запускаем синхронизацию при старте

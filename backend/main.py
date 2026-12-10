@@ -89,7 +89,6 @@ async def auth_vk_oauth(request: Request, db: Session = Depends(get_db)):
     if not access_token_vk or not vk_id:
         raise HTTPException(status_code=400, detail="Нет токена или ID от VK")
         
-    # Получаем имя пользователя через VK API
     name = f"VK_{vk_id}"
     try:
         async with httpx.AsyncClient() as client:
@@ -110,7 +109,6 @@ async def auth_vk_oauth(request: Request, db: Session = Depends(get_db)):
     except Exception as e:
         print(f"Не удалось получить имя VK: {e}")
 
-    # Ищем или создаем пользователя
     user = db.query(models.User).filter(models.User.vk_id == vk_id).first()
     if not user:
         user = models.User(vk_id=vk_id, name=name)
@@ -118,7 +116,6 @@ async def auth_vk_oauth(request: Request, db: Session = Depends(get_db)):
         db.commit()
         db.refresh(user)
     else:
-        # Обновляем дефолтное имя на реальное
         if user.name.startswith("VK_") or user.name.startswith("id_"):
             user.name = name
             db.commit()
