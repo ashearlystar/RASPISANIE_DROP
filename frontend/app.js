@@ -1402,12 +1402,27 @@ async function initServerSync() {
 }
 
 // === ЗАПУСК ИГРЫ ===
+Object.keys(rounds).forEach(k => {
+  const r = rounds[k];
+  if (!k.includes(":") || !r.rar || !Array.isArray(r.list) || !r.list.every(g => GROUPS.includes(g))) delete rounds[k];
+});
+
+if (st.group) activeDept = deptForGroup(st.group).id;
+renderCases();
+showTab("home");
+
+loadSchedules().then(() => {
+  console.log("📚 Расписания загружены, рендерю кейсы заново");
+  renderCases();
+}).catch(err => console.warn("❌ Не удалось загрузить расписания:", err));
+
 // Управление экраном приветствия
 if (!store.get("welcomeShown", false)) {
   showWelcome();
 } else {
   initServerSync();
 }
+
 /* ================= COLLECTION OPENING (stage + result) ================= */
 function showCollectionOpening(id) {
   const c = COLLECTION_CASES.find(x => x.id === id); if (!c) return;
