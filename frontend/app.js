@@ -1356,51 +1356,11 @@ async function initServerSync() {
 }
 
 // === ЗАПУСК ИГРЫ ===
-Object.keys(rounds).forEach(k => {
-  const r = rounds[k];
-  if (!k.includes(":") || !r.rar || !Array.isArray(r.list) || !r.list.every(g => GROUPS.includes(g))) delete rounds[k];
-});
-
-if (st.group) activeDept = deptForGroup(st.group).id;
-renderCases();
-showTab("home");
-loadSchedules().then(() => { renderCases(); save(); }).catch(err => console.warn("Не удалось загрузить часть расписаний", err));
-
-// Функция, которая запускает авторизацию
-function startInit() {
-  console.log("🚀 startInit called, authToken:", authToken);
-  initServerSync();
-}
-
 // Управление экраном приветствия
 if (!store.get("welcomeShown", false)) {
   showWelcome();
-
-  // Закрытие по кнопке ОК
-  document.getElementById("welcomeOk").onclick = () => {
-    document.getElementById("welcomeModal").classList.remove("open");
-    store.set("welcomeShown", true);
-    startInit();
-  };
-
-  // Закрытие по крестику
-  document.getElementById("welcomeClose").onclick = () => {
-    document.getElementById("welcomeModal").classList.remove("open");
-    store.set("welcomeShown", true);
-    startInit();
-  };
-
-  // Закрытие по клику на фон (вне модалки)
-  document.getElementById("welcomeModal").onclick = (e) => {
-    if (e.target.id === "welcomeModal") {
-      document.getElementById("welcomeModal").classList.remove("open");
-      store.set("welcomeShown", true);
-      startInit();
-    }
-  };
 } else {
-  // Гайд уже видели — сразу запускаем авторизацию
-  startInit();
+  initServerSync();
 }
 /* ================= COLLECTION OPENING (stage + result) ================= */
 function showCollectionOpening(id) {
@@ -1704,16 +1664,27 @@ $("#infoModalClose").onclick = () => $("#infoModal").classList.remove("open");
 $("#infoModal").onclick = e => { if (e.target.id === "infoModal") $("#infoModal").classList.remove("open"); };
 
 function showWelcome() { $("#welcomeModal").classList.add("open"); }
-$("#welcomeClose").onclick = () => $("#welcomeModal").classList.remove("open");
-$("#welcomeOk").onclick = () => $("#welcomeModal").classList.remove("open");
-$("#welcomeModal").onclick = e => { if (e.target.id === "welcomeModal") $("#welcomeModal").classList.remove("open"); };
+
+// Закрытие гайда ВСЕГДА запускает авторизацию
+document.getElementById("welcomeOk").onclick = () => {
+  document.getElementById("welcomeModal").classList.remove("open");
+  store.set("welcomeShown", true);
+  initServerSync();
+};
+document.getElementById("welcomeClose").onclick = () => {
+  document.getElementById("welcomeModal").classList.remove("open");
+  store.set("welcomeShown", true);
+  initServerSync();
+};
+document.getElementById("welcomeModal").onclick = (e) => {
+  if (e.target.id === "welcomeModal") {
+    document.getElementById("welcomeModal").classList.remove("open");
+    store.set("welcomeShown", true);
+    initServerSync();
+  }
+};
 $("#howToPlayBtn").onclick = showWelcome;
 
-/* показ welcome при повторном заходе, если ещё не видел */
-if (st.group && !store.get("welcomeShown", false)) {
-  store.set("welcomeShown", true);
-  setTimeout(() => showWelcome(), 600);
-}
 document.body.classList.toggle("has-group", !!st.group);
 
 /* ================= FOOTER ================= */
