@@ -98,25 +98,25 @@ class SaveStateSchema(BaseModel):
 # --- ЭНДПОИНТЫ АВТОРИЗАЦИИ ---
 
 @app.post("/api/auth/vk")
-async def auth_vk(request: Request, db: Session = Depends(get_db)):
+async def auth_vk(
+    credentials: HTTPAuthorizationCredentials = Depends(security), 
+    db: Session = Depends(get_db)
+):
     if not vk_authenticator:
         raise HTTPException(status_code=500, detail="VK Auth не настроен на сервере")
     
-    auth_data = await request.json()
-    raw_params = auth_data.get("raw_params")
+    if not credentials:
+        raise HTTPException(status_code=401, detail="Требуется заголовок Authorization")
     
-    # Убираем знак вопроса в начале, если он есть
-    if raw_params and raw_params.startswith('?'):
-        raw_params = raw_params[1:]
-        
     try:
-        launch_params = vk_authenticator.get_verified_launch_params(raw_params)
+        # Извлекаем данные из заголовка Bearer
+        launch_params = vk_authenticator.get_verified_launch_params(credentials.credentials)
     except Exception as e:
-        print(f"❌ VK AUTH ERROR: {e}") # <--- ЭТО ПОКАЖЕТ ПРИЧИНУ В ЛОГАХ RENDER
+        print(f"❌ VK AUTH ERROR: {e}") 
         raise HTTPException(status_code=401, detail=f"Ошибка подписи: {str(e)}")
         
     if not launch_params:
-        raise HTTPException(status_code=401, detail="Ошибка параметров VK")
+        raise HTTPException(status_code=401, detail="Неверные параметры VK")
         
     vk_id = str(launch_params.vk_user_id)
     
