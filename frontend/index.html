@@ -370,59 +370,54 @@
                 <div id="tg-login-container" style="display: flex; justify-content: center; margin-bottom: 15px;"></div>
             </div>
             <!-- Кнопка VK (появится только если мы внутри VK) -->
-            <button
-                id="vkLoginBtn"
-                class="btn glass"
-                type="button"
-                onclick="loginWithVK()"
-                style="width: 100%; display: none; margin-bottom: 15px; background: #0077FF; color: white;"
-            >
-                Войти через VK
-            </button>
-            <button
-                id="guestLoginBtn"
-                class="btn glass small"
-                type="button"
-                style="width: 100%;"
-            >
-                Играть как гость (без сохранения)
-            </button>
-        </div>
-    </div>
-    <section id="profile" class="screen scroll">
-        <button id="avatar" class="glass round avatar">
-            <img src="assets/av1.svg" alt>
+            <!-- Замени <button id="vkLoginBtn"> на это: -->
+            <div id="vk-id-container" style="display: none; justify-content: center; margin-bottom: 15px;"></div>
+            Войти через VK
         </button>
-        <input
-            id="name"
-            class="glass pill input"
-            maxlength="24"
-            placeholder="Имя"
+        <button
+            id="guestLoginBtn"
+            class="btn glass small"
+            type="button"
+            style="width: 100%;"
         >
-        <div id="pGroup" class="glass tint pill chip"></div>
-        <h2>
-            История
-                круток
-        </h2>
-        <div id="history" class="list"></div>
-        <button id="logoutBtn" class="btn glass small" style="margin-top: 20px; opacity: 0.7;">Выйти из аккаунта</button>
-    </section>
-    <section id="settings" class="screen scroll">
-        <h2 class="big">Настройки</h2>
-        <button id="howToPlayBtn" class="btn glass green how-to-play-btn" type="button">
-            <span class="btn-star">✦</span>
-            <span class="btn-main">
-                Как играть
-                <small>полное руководство по механикам</small>
-            </span>
+            Играть как гость (без сохранения)
         </button>
-        <h3>Группа</h3>
-        <p class="label small">
-            Смена группы начинает новый
+    </div>
+</div>
+<section id="profile" class="screen scroll">
+    <button id="avatar" class="glass round avatar">
+        <img src="assets/av1.svg" alt>
+    </button>
+    <input
+        id="name"
+        class="glass pill input"
+        maxlength="24"
+        placeholder="Имя"
+    >
+    <div id="pGroup" class="glass tint pill chip"></div>
+    <h2>
+        История
+                круток
+    </h2>
+    <div id="history" class="list"></div>
+    <button id="logoutBtn" class="btn glass small" style="margin-top: 20px; opacity: 0.7;">Выйти из аккаунта</button>
+</section>
+<section id="settings" class="screen scroll">
+    <h2 class="big">Настройки</h2>
+    <button id="howToPlayBtn" class="btn glass green how-to-play-btn" type="button">
+        <span class="btn-star">✦</span>
+        <span class="btn-main">
+            Как играть
+            <small>полное руководство по механикам</small>
+        </span>
+    </button>
+    <h3>Группа</h3>
+    <p class="label small">
+        Смена группы начинает новый
                 сундук
-        </p>
-        <div id="groups" class="list"></div>
-    </section>
+    </p>
+    <div id="groups" class="list"></div>
+</section>
 </main>
 <nav class="bar">
     <div class="sidebar-brand">
@@ -609,5 +604,7 @@
 <script src="app.js"></script>
 <!-- VK Bridge -->
 <script src="https://cdn.jsdelivr.net/npm/@vkontakte/vk-bridge/dist/browser.min.js"></script>
+<!-- VK ID SDK -->
+<script src="https://unpkg.com/@vkid/sdk@2.0.0/dist-sdk/umd/index.js"></script>
 </body>
 </html>

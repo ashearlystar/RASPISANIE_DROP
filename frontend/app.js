@@ -1227,27 +1227,77 @@ async function initServerSync() {
           }
         }
       }, 1000);
-    } else {
-      // Обычный браузер — показываем ОБЕ кнопки
-      document.getElementById("vkLoginBtn").style.display = "block";
-      document.getElementById("tg-login-container").style.display = "flex";
-
-      // Переназначаем кнопку на OAuth-флоу
-      document.getElementById("vkLoginBtn").onclick = loginWithVKOAuth;
-
-      if (!window.TelegramLoginWidget) {
-        const script = document.createElement('script');
-        script.src = "https://telegram.org/js/telegram-widget.js?22";
-        script.async = true;
-        script.setAttribute('data-telegram-login', 'RaspisanieD_bot');
-        script.setAttribute('data-size', 'large');
-        script.setAttribute('data-radius', '14');
-        script.setAttribute('data-onauth', 'onTelegramAuth(user)');
-        script.setAttribute('data-request-access', 'write');
-        document.getElementById("tg-login-container").appendChild(script);
-      }
     }
-    return;
+  } else {
+    // === РЕЖИМ ОБЫЧНОГО БРАУЗЕРА ===
+    document.getElementById("vk-id-container").style.display = "flex";
+    document.getElementById("tg-login-container").style.display = "flex";
+
+    // Инициализируем VK ID One Tap
+    if (window.VKIDSDK) {
+      const VKID = window.VKIDSDK;
+
+      VKID.Config.init({
+        app: 54956873, // НОВЫЙ ID ИЗ КОДА ВК!
+        redirectUrl: 'https://raspisanie-drop-web-main.vercel.app/',
+        responseMode: VKID.ConfigResponseMode.Callback,
+        source: VKID.ConfigSource.LOWCODE,
+        scope: 'vkid.personal_info', // Запрашиваем имя и аватар
+      });
+
+      // Очищаем контейнер перед рендером (чтобы не дублировалось)
+      document.getElementById("vk-id-container").innerHTML = "";
+
+      const oneTap = new VKID.OneTap();
+      oneTap.render({
+        container: document.getElementById("vk-id-container"),
+        showAlternativeLogin: true, // Показываем как кнопку
+        scheme: VKID.Scheme.DARK // Темная тема под твой дизайн
+      })
+        .on(VKID.WidgetEvents.ERROR, (err) => console.error("VK ID Error:", err))
+        .on(VKID.OneTapInternalEvents.LOGIN_SUCCESS, function (payload) {
+          const code = payload.code;
+          const deviceId = payload.device_id;
+
+          // Меняем код на токен
+          VKID.Auth.exchangeCode(code, deviceId)
+            .then(async (data) => {
+              // Отправляем токен на наш бэкенд
+              const res = await fetch(`${API_URL}/auth/vk-oauth`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  access_token: data.access_token,
+                  user_id: data.user_id
+                })
+              });
+              const resData = await res.json();
+
+              if (res.ok) {
+                authToken = resData.access_token;
+                localStorage.setItem("auth_token", authToken);
+                document.getElementById("loginModal").style.display = "none";
+                initServerSync();
+              } else {
+                alert("Ошибка входа: " + resData.detail);
+              }
+            })
+            .catch((err) => console.error("VK ID Exchange Error:", err));
+        });
+    }
+
+    // Загружаем Telegram (оставляем как было)
+    if (!window.TelegramLoginWidget) {
+      const script = document.createElement('script');
+      script.src = "https://telegram.org/js/telegram-widget.js?22";
+      script.async = true;
+      script.setAttribute('data-telegram-login', 'RaspisanieD_bot');
+      script.setAttribute('data-size', 'large');
+      script.setAttribute('data-radius', '14');
+      script.setAttribute('data-onauth', 'onTelegramAuth(user)');
+      script.setAttribute('data-request-access', 'write');
+      document.getElementById("tg-login-container").appendChild(script);
+    }
   }
 
   // 2. Загружаем данные (если токен уже есть)
@@ -1778,5 +1828,5 @@ document.getElementById("logoutBtn")?.addEventListener("click", () => {
 function loginWithVKOAuth() {
   const VK_APP_ID = "54956115"; // Замени на свой ID
   const redirectUri = window.location.origin + "/";
-  window.location.href = `https://oauth.vk.com/authorize?client_id=${VK_APP_ID}&redirect_uri=${encodeURIComponent(redirectUri)}&response_type=code&scope=email&v=5.199&display=page`;
+  window.location.href = `https://oauth.vk.com/authorize?client_id=${VK_APP_ID}&redirect_uri=${encodeURIComponent(redirectUri)}&response_type=code&scope=vkid.personal_info&v=5.199&display=page`;
 }

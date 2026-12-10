@@ -82,39 +82,14 @@ import httpx
 
 @app.post("/api/auth/vk-oauth")
 async def auth_vk_oauth(request: Request, db: Session = Depends(get_db)):
-    vk_app_id = os.getenv("VK_APP_ID")
-    vk_secret = os.getenv("VK_SECRET_TOKEN")
-    
-    if not vk_app_id or not vk_secret:
-        raise HTTPException(status_code=500, detail="VK credentials not configured")
-    
     body = await request.json()
-    code = body.get("code")
-    redirect_uri = body.get("redirect_uri")
+    access_token_vk = body.get("access_token")
+    vk_id = str(body.get("user_id"))
     
-    if not code or not redirect_uri:
-        raise HTTPException(status_code=400, detail="Missing code or redirect_uri")
-    
-    # Обмениваем code на access_token
-    async with httpx.AsyncClient() as client:
-        resp = await client.get(
-            "https://oauth.vk.com/access_token",
-            params={
-                "client_id": vk_app_id,
-                "client_secret": vk_secret,
-                "redirect_uri": redirect_uri,
-                "code": code
-            }
-        )
-        data = resp.json()
-    
-    if "access_token" not in data:
-        raise HTTPException(status_code=401, detail=f"VK OAuth error: {data.get('error_description', 'Unknown')}")
-    
-    vk_id = str(data["user_id"])
-    access_token_vk = data["access_token"]
-    
-    # Получаем имя
+    if not access_token_vk or not vk_id:
+        raise HTTPException(status_code=400, detail="Нет токена или ID от VK")
+        
+    # Получаем имя пользователя через VK API
     name = f"VK_{vk_id}"
     try:
         async with httpx.AsyncClient() as client:
@@ -134,7 +109,8 @@ async def auth_vk_oauth(request: Request, db: Session = Depends(get_db)):
                 name = full_name
     except Exception as e:
         print(f"Не удалось получить имя VK: {e}")
-    
+
+    # Ищем или создаем пользователя
     user = db.query(models.User).filter(models.User.vk_id == vk_id).first()
     if not user:
         user = models.User(vk_id=vk_id, name=name)
@@ -142,10 +118,11 @@ async def auth_vk_oauth(request: Request, db: Session = Depends(get_db)):
         db.commit()
         db.refresh(user)
     else:
+        # Обновляем дефолтное имя на реальное
         if user.name.startswith("VK_") or user.name.startswith("id_"):
             user.name = name
             db.commit()
-    
+            
     token = create_access_token({"user_id": user.id})
     return {"access_token": token, "token_type": "bearer"}
 
