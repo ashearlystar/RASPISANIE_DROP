@@ -278,6 +278,9 @@ async def auth_telegram_oidc(request: Request, db: Session = Depends(get_db)):
         )
         token_data = token_resp.json()
         print(f"🔴 Ответ от Telegram: {token_data}")  # чтобы видеть точную ошибку, если что
+        print(f"🔴 DEBUG - client_id: '{client_id}'")
+        print(f"🔴 DEBUG - client_secret (первые 10): '{client_secret[:10] if client_secret else 'НЕТ'}' (длина: {len(client_secret) if client_secret else 0})")
+        print(f"🔴 DEBUG - redirect_uri: '{redirect_uri}'")
         
     if "id_token" not in token_data:
         raise HTTPException(status_code=401, detail="Ошибка обмена кода Telegram")
