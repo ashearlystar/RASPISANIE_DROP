@@ -293,8 +293,7 @@ function uniq(list) {
 const SCH = {};
 async function loadSchedules() {
   await Promise.all(GROUPS.map(async g => {
-    try { const url = new URL(`data/${encodeURIComponent(g)}.json`, window.location.href);
-          const r = await fetch(url.href); if (r.ok) SCH[g] = await r.json(); } catch { }
+    try { const url = new URL(`data/${encodeURIComponent(g)}.json`, window.location.href); const r = await fetch(url.href); if (r.ok) SCH[g] = await r.json(); } catch { }
   }));
 }
 function slotsOf(g, d) {
