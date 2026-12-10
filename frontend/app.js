@@ -479,11 +479,9 @@ function renderScheduleScreen() {
   }
 
   const renderDay = (d, title) => {
-    const html = lessonsHTML(group, d, 3); // part 3 = полное расписание
-    // Извлекаем только список пар без шапки
-    const match = html.match(/<div class="lesson-list[^>]*>([\s\S]*)<\/div><\/div>$/);
-    const listHTML = match ? match[1] : '<div class="sched-empty">На этот день пар нет.</div>';
-    return `<div class="sched-day-block"><h3>${title}</h3>${listHTML}</div>`;
+    // Просто берем готовый HTML из lessonsHTML! Он сам покажет "пар нет" если нужно.
+    const html = lessonsHTML(group, d, 3);
+    return `<div class="sched-day-block"><h3>${title}</h3>${html}</div>`;
   };
 
   let content = "";
@@ -544,7 +542,7 @@ function openPicker() {
     renderCases();
     $("#picker").classList.remove("open");
 
-    // Если в режиме расписания — остаёмся в нём
+    // Если мы в режиме расписания, остаемся в нем
     if (currentMode === "schedule") {
       renderScheduleScreen();
     } else {
