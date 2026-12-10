@@ -465,10 +465,6 @@ function openPicker() {
     renderCases();
     $("#picker").classList.remove("open");
     goHome();
-    if (!store.get("welcomeShown", false)) {
-      store.set("welcomeShown", true);
-      setTimeout(() => showWelcome(), 280);
-    }
   };
   if (search) search.value = "";
   renderGroupList(list, pick);
@@ -1338,6 +1334,14 @@ async function initServerSync() {
       st.group = state.group;
       inv = state.inventory;
 
+      // Мгновенно обновляем имя и аватар в сайдбаре и профиле
+      const ru = $("#railUser"), rg = $("#railGroup"), ra = $("#railAvatarImg");
+      if (ru) ru.textContent = st.name || "Студент";
+      if (rg) rg.textContent = st.group ? `Группа ${st.group}` : "Группа не выбрана";
+      if (ra) ra.src = st.avatar;
+      $("#name").value = st.name;
+      // ----------------------------
+
       save();
       renderCases();
       renderTele();
@@ -1351,18 +1355,43 @@ async function initServerSync() {
 }
 
 // === ЗАПУСК ИГРЫ ===
-Object.keys(rounds).forEach(k => {
-  const r = rounds[k];
-  if (!k.includes(":") || !r.rar || !Array.isArray(r.list) || !r.list.every(g => GROUPS.includes(g))) delete rounds[k];
+// === ЗАПУСК ИГРЫ ===
+Object.keys(rounds).forEach(k => { 
+  const r = rounds[k]; 
+  if (!k.includes(":") || !r.rar || !Array.isArray(r.list) || !r.list.every(g => GROUPS.includes(g))) delete rounds[k]; 
 });
+
 if (st.group) activeDept = deptForGroup(st.group).id;
 renderCases();
 showTab("home");
-openPicker();
 loadSchedules().then(() => { renderCases(); save(); }).catch(err => console.warn("Не удалось загрузить часть расписаний", err));
 
-// Запускаем инициализацию
-initServerSync();
+// Функция, которая запускает авторизацию
+function startInit() {
+  initServerSync();
+}
+
+// Управление экраном приветствия
+if (!store.get("welcomeShown", false)) {
+  showWelcome();
+  
+  // Когда нажимают "Понятно, играем!"
+  document.getElementById("welcomeOk").onclick = () => {
+    document.getElementById("welcomeModal").classList.remove("open");
+    store.set("welcomeShown", true);
+    startInit(); // Запускаем авторизацию
+  };
+  
+  // Если закрывают крестиком
+  document.getElementById("welcomeClose").onclick = () => {
+    document.getElementById("welcomeModal").classList.remove("open");
+    store.set("welcomeShown", true);
+    startInit();
+  };
+} else {
+  // Если гайд уже видели, сразу запускаем авторизацию
+  startInit();
+}
 /* ================= COLLECTION OPENING (stage + result) ================= */
 function showCollectionOpening(id) {
   const c = COLLECTION_CASES.find(x => x.id === id); if (!c) return;
