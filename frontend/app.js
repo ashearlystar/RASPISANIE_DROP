@@ -425,6 +425,7 @@ function showTab(tab) {
   if (rg) rg.textContent = st.group ? `Группа ${st.group}` : "Группа не выбрана";
   if (ra) ra.src = st.avatar;
   ({ profile: renderProfile, settings: renderSettings, inventory: renderInv, upgrader: resetUp, contracts: resetCt, telifon: renderTele })[tab]?.();
+  updateModeSwitcherVisibility();
 }
 const showStage = id => {
   if (id === "cases" || id === "spin" || id === "result") {
@@ -434,32 +435,53 @@ const showStage = id => {
   document.body.classList.toggle("result-active", id === "result" || id === "collectionResult");
 
   $$(".stage").forEach(s => s.classList.toggle("active", s.id === id));
+  updateModeSwitcherVisibility();
 };
+
+function updateModeSwitcherVisibility() {
+  const switcher = document.querySelector(".mode-switcher");
+  if (!switcher) return;
+
+  // 1. Если мы в режиме расписания — переключатель всегда виден (чтобы можно было вернуться в игру)
+  if (currentMode === "schedule") {
+    switcher.style.display = "flex";
+    return;
+  }
+
+  // 2. Если мы в режиме игры — показываем переключатель ТОЛЬКО на главной (с кейсами)
+  const isHome = document.getElementById("home")?.classList.contains("active");
+  const isCases = document.getElementById("cases")?.classList.contains("active");
+
+  switcher.style.display = (isHome && isCases) ? "flex" : "none";
+}
+
 function switchMode(mode) {
   currentMode = mode;
   localStorage.setItem("app_mode", mode);
 
-  // Обновляем активные кнопки
   $("#modeBtnGame").classList.toggle("active", mode === "game");
   $("#modeBtnSchedule").classList.toggle("active", mode === "schedule");
 
-  // Показываем/скрываем нижнюю навигацию (игровое меню)
-  document.querySelector(".bar").style.display = mode === "game" ? "" : "none";
+  // На мобилках (<= 820px) нижнее меню скрывается в режиме расписания, на ПК — всегда видно
+  const bar = document.querySelector(".bar");
+  if (bar) {
+    bar.style.display = (mode === "game" || window.innerWidth > 820) ? "" : "none";
+  }
 
   if (mode === "game") {
     showTab("home");
     const home = document.getElementById("home");
     if (home) home.scrollTop = 0;
   } else {
-    // Скрываем все игровые экраны
     $$(".screen").forEach(s => s.classList.remove("active"));
     $("#schedules").classList.add("active");
-    document.body.classList.remove("has-group"); // Скрываем кнопку "?" на всякий случай
-    document.body.classList.add("result-active"); // Прячем InfoBtn
+    document.body.classList.remove("has-group");
+    document.body.classList.add("result-active");
 
-    // Отрисовываем расписание
     renderScheduleScreen();
   }
+
+  updateModeSwitcherVisibility();
 }
 function renderScheduleScreen() {
   const group = st.group;
@@ -472,6 +494,13 @@ function renderScheduleScreen() {
   }
 
   btn.textContent = `Группа: ${group}`;
+
+  // Добавляем индикатор недели
+  const weekEl = $("#schedWeekType");
+  if (weekEl) {
+    const wk = weekType();
+    weekEl.textContent = wk === "num" ? "Числитель" : "Знаменатель";
+  }
 
   if (Object.keys(SCH).length === 0) {
     $("#schedContent").innerHTML = `<div class="sched-empty">⏳ Загрузка расписаний...</div>`;
@@ -496,6 +525,8 @@ function renderScheduleScreen() {
 }
 function goHome() { spinId++; spinning = false; showTab("home"); renderCases(); showStage("cases"); }
 $$(".bar [data-tab]").forEach(b => b.onclick = () => {
+  if (currentMode !== "game") switchMode("game");
+
   if (b.dataset.tab === "home") return goHome();
   spinId++; spinning = false; showTab(b.dataset.tab);
 });

@@ -5410,7 +5410,7 @@ body.has-group.result-active .info-btn {
 .mode-switcher {
     position: fixed;
     top: calc(var(--topbar) + 10px);
-    left: 50%;
+    left: calc(50% + var(--rail) / 2);
     transform: translateX(-50%);
     z-index: 35;
     display: flex;
@@ -5424,6 +5424,7 @@ body.has-group.result-active .info-btn {
 
 @media (max-width: 820px) {
     .mode-switcher {
+        left: 50%;
         top: calc(var(--topbar) + 8px);
     }
 }
@@ -5478,7 +5479,7 @@ body.has-group.result-active .info-btn {
     align-items: center;
     gap: 16px;
     flex-wrap: wrap;
-    margin-bottom: 20px;
+    margin-top: 32px;
 }
 
 .schedule-top .big {
@@ -5497,14 +5498,24 @@ body.has-group.result-active .info-btn {
     display: flex;
     gap: 8px;
     overflow-x: auto;
-    padding-bottom: 6px;
+    overflow-y: hidden;
+    padding: 10px 0;
     margin-bottom: 20px;
     scrollbar-width: none;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+
+    /* ВОТ ГЛАВНЫЕ ФИКСЫ: */
+    flex-shrink: 0 !important;
+    /* Запрещаем сжиматься по высоте */
+    min-height: 56px;
+    /* Даем место для кнопок */
+    box-sizing: border-box;
 }
 
 .sched-days::-webkit-scrollbar {
     display: none;
 }
+
 
 .sched-day {
     flex: 0 0 auto;
@@ -5517,6 +5528,12 @@ body.has-group.result-active .info-btn {
     font-weight: 800;
     cursor: pointer;
     transition: all 0.2s ease;
+
+    /* Выравниваем текст по центру кнопки */
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 36px;
 }
 
 .sched-day:hover {
@@ -5535,7 +5552,7 @@ body.has-group.result-active .info-btn {
     flex-direction: column;
     gap: 20px;
     padding-bottom: 100px;
-    margin-top: 24px;
+    padding-top: 0;
 }
 
 .sched-day-block {
@@ -5562,4 +5579,88 @@ body.has-group.result-active .info-btn {
 
 #schedules .schedule-meta {
     display: none !important;
+}
+
+/* --- ИСПРАВЛЕННЫЙ БЛОК ДЛЯ ПОДГРУПП В РЕЖИМЕ РАСПИСАНИЯ --- */
+#schedules .les.sub {
+    display: grid !important;
+    grid-template-columns: 34px minmax(0, 1fr) !important;
+    gap: 12px !important;
+    align-items: start !important;
+    padding: 12px !important;
+    border: 1px solid rgba(255, 255, 255, .1) !important;
+    border-radius: 17px !important;
+    background: linear-gradient(125deg, rgba(255, 255, 255, .055), rgba(255, 255, 255, .018)) !important;
+    margin-bottom: 8px !important;
+}
+
+#schedules .les.sub>.lesson-number {
+    position: static !important;
+    grid-column: 1 !important;
+    grid-row: 1 !important;
+    align-self: start !important;
+    width: 34px !important;
+    height: 34px !important;
+    min-width: 34px !important;
+    border-radius: 11px !important;
+    background: linear-gradient(145deg, #ffbd78, #ff6b9e) !important;
+    color: #29101f !important;
+    font-size: 13px !important;
+    font-weight: 950 !important;
+    display: grid !important;
+    place-items: center !important;
+    box-shadow: 0 5px 16px rgba(255, 111, 124, .2) !important;
+}
+
+#schedules .les.sub>.subgroup-grid {
+    display: grid !important;
+    grid-column: 2 !important;
+    grid-row: 1 !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    grid-template-columns: repeat(var(--sub-count, 2), minmax(0, 1fr)) !important;
+    gap: 8px !important;
+}
+
+#schedules .les.sub>.subgroup-grid .col {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 6px !important;
+    min-width: 0 !important;
+}
+
+#schedules .les.sub>.subgroup-grid .cell {
+    padding: 11px 10px !important;
+    border-radius: 12px !important;
+    background: linear-gradient(145deg, rgba(255, 164, 105, .09), rgba(167, 104, 255, .045)) !important;
+    border: 1px solid rgba(255, 190, 157, .13) !important;
+    height: 100% !important;
+}
+
+#schedules .les.sub>.subgroup-grid .cell .lb {
+    font-size: 9px !important;
+    color: #ffbd8c !important;
+    margin-bottom: 4px !important;
+}
+
+#schedules .les.sub>.subgroup-grid .cell .t {
+    font-size: 12px !important;
+    color: #fff !important;
+}
+
+.sched-week-type {
+    flex: 0 0 auto;
+    margin-left: auto;
+    padding: 8px 16px;
+    font-size: 12px;
+    font-weight: 800;
+    color: #ffcca1;
+    background: rgba(255, 163, 91, 0.07);
+    border: 1px solid rgba(255, 178, 112, 0.2);
+    border-radius: 999px;
+    white-space: nowrap;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 36px;
 }
