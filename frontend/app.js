@@ -1,3 +1,38 @@
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+
+const API_URL = "https://fa3d630db035be.app.lhr.life/api";
+let currentUserId = null;
+let authToken = localStorage.getItem("auth_token") || null;
+
+async function apiFetch(endpoint, options = {}) {
+  const headers = {
+    "Content-Type": "application/json",
+    ...(authToken && { "Authorization": `Bearer ${authToken}` }),
+    ...options.headers
+  };
+  const res = await fetch(`${API_URL}${endpoint}`, { ...options, headers });
+  if (res.status === 401) {
+    // Если токен протух — разлогиниваем
+    localStorage.removeItem("auth_token");
+    authToken = null;
+    showLoginScreen();
+  }
+  return res;
+}
+
+// 3. В функции finish() (где выпадает предмет), меняем сохранение:
+async function finish() {
+  // ... твой код анимации ...
+  const it = { g: winner, d: curIdx, r: cur.rar[winner], p: part, ...(Math.random() < LOCK_CHANCE && { x: true }) };
+
+  inv.push(it);
+  st.history.unshift({ ...it, t: Date.now() }); st.history = st.history.slice(0, 50);
+
+  // Списываем монеты локально для UI
+  coins -= 10;
+  save(); // сохранение в localStorage (но теперь главный источник правды - сервер)
+}
+
 /* ================= CONFIG ================= */
 const DAYS = [["ПН", "Понедельник"], ["ВТ", "Вторник"], ["СР", "Среда"], ["ЧТ", "Четверг"], ["ПТ", "Пятница"], ["СБ", "Суббота"]];
 const GROUPS = ["601-31", "601-41", "601-51", "601-61", "602-31", "602-41", "602-51", "602-61", "603-31", "603-41", "603-51", "603-52", "603-61", "603-62", "604-31", "604-41", "604-51", "604-61", "605-31", "605-41", "605-51", "605-61", "606-31", "606-32", "606-41", "606-42", "606-51", "606-52", "606-61", "606-62", "607-31", "607-32", "607-41", "607-42", "607-51", "607-52", "607-61", "607-62", "608-31", "608-32", "608-41", "608-51", "608-61", "608-62", "609-31", "609-32", "609-41", "609-42", "609-51", "609-52", "609-61", "609-62", "610-61"];
@@ -118,7 +153,6 @@ COLLECTION_CASES.forEach(c => c.rewards.forEach(r => {
 const collectionSkin = id => COLLECTION_CASES.flatMap(c => c.rewards).find(s => s.id === id);
 const AVATARS = ["assets/av1.svg", "assets/av2.svg", "assets/av3.svg", "assets/av4.svg", "assets/av5.svg", "assets/av6.svg"];
 /* ================= STATE ================= */
-const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const store = {
   get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { } }
@@ -144,10 +178,33 @@ if (!Array.isArray(tele.skins)) tele.skins = [];
 if (!tele.skins.includes("default")) tele.skins.unshift("default");
 if (!tele.skin) tele.skin = "default";
 const save = () => {
-  store.set("rounds", rounds); store.set("inv", inv); store.set("tele", tele);
-  store.set("coins", coins); store.set("hist2", st.history); $("#coins").textContent = coins;
+  // 1. Мгновенно обновляем UI
+  $("#coins").textContent = coins;
   document.body.classList.toggle("has-group", !!st.group);
+
+  // 2. Если нет токена (не авторизованы), выходим
+  if (!authToken) return;
+
+  // 3. Собираем пакет данных
+  const payload = {
+    coins: coins,
+    tele: tele,
+    rounds: rounds,
+    collectionDropped: collectionDropped,
+    history: st.history,
+    group: st.group,
+    inventory: inv
+  };
+
+  // 4. Отправляем данные на сервер через apiFetch (с токеном)
+  apiFetch(`/users/me/save`, {
+    method: 'PUT',
+    body: JSON.stringify(payload)
+  }).then(res => {
+    if (res.ok) console.log("💾 Прогресс сохранен в БД");
+  }).catch(err => console.error("Ошибка сохранения:", err));
 };
+
 const say = (id, t) => $(id).textContent = t;
 const autoMsgTimers = {};
 function setMsg(sel, type, text, icon = "✦", ms = 0) {
@@ -1121,12 +1178,73 @@ function renderProfile() {
 $("#avatar").onclick = () => { st.avatar = AVATARS[(AVATARS.indexOf(st.avatar) + 1) % AVATARS.length]; store.set("avatar", st.avatar); renderProfile(); };
 $("#name").oninput = e => { st.name = e.target.value; store.set("name", st.name); };
 /* ================= START ================= */
-Object.keys(rounds).forEach(k => { const r = rounds[k]; if (!k.includes(":") || !r.rar || !Array.isArray(r.list) || !r.list.every(g => GROUPS.includes(g))) delete rounds[k]; });
-if (st.group) activeDept = deptForGroup(st.group).id;
-renderCases();
-showTab("home");
-openPicker();
-loadSchedules().then(() => { renderCases(); save(); }).catch(err => console.warn("Не удалось загрузить часть расписаний", err));
+
+// Новая функция загрузки с сервера
+async function initServerSync() {
+  // 1. Если нет токена — делаем тестовый вход
+  if (!authToken) {
+    document.getElementById("loginModal").style.display = "grid";
+
+    // Проверяем, открыто ли приложение внутри ВК (VK Mini App)
+    if (window.vkBridge) {
+      try {
+        await vkBridge.send('VKWebAppInit');
+        // Если мы в ВК, показываем кнопку входа через ВК
+        document.getElementById("vkLoginBtn").style.display = "block";
+        document.getElementById("tg-login-container").style.display = "none";
+      } catch (e) {
+        console.log("Не ВК");
+      }
+    }
+    return; // Ждем, пока пользователь нажмет кнопку входа
+  }
+
+  // 2. Идем за данными
+  try {
+    const stateRes = await apiFetch("/users/me/state");
+
+    // ЕСЛИ СЕРВЕР НЕ НАШЕЛ ПОЛЬЗОВАТЕЛЯ (404), ЗНАЧИТ ТОКЕН УСТАРЕЛ
+    if (stateRes.status === 404 || stateRes.status === 401) {
+      console.warn("Токен устарел или БД очищена. Переавторизовываемся...");
+      localStorage.removeItem("auth_token");
+      authToken = null;
+      return initServerSync(); // Рекурсивно запускаем заново
+    }
+
+    if (stateRes.ok) {
+      const state = await stateRes.json();
+
+      st.name = state.name;
+      coins = state.coins;
+      Object.assign(tele, state.tele);
+      rounds = state.rounds;
+      collectionDropped = state.collectionDropped;
+      st.group = state.group;
+      inv = state.inventory;
+
+      save();
+      renderCases();
+      renderTele();
+      renderProfile();
+      console.log("✅ Прогресс успешно загружен с сервера!");
+    }
+  } catch (err) {
+    console.error("❌ Не удалось подключиться к серверу.", err);
+  }
+}
+
+// Запускаем синхронизацию при старте
+initServerSync().then(() => {
+  Object.keys(rounds).forEach(k => {
+    const r = rounds[k];
+    if (!k.includes(":") || !r.rar || !Array.isArray(r.list) || !r.list.every(g => GROUPS.includes(g))) delete rounds[k];
+  });
+  if (st.group) activeDept = deptForGroup(st.group).id;
+  renderCases();
+  showTab("home");
+  openPicker();
+  loadSchedules().then(() => { renderCases(); save(); }).catch(err => console.warn("Не удалось загрузить часть расписаний", err));
+});
 /* ================= COLLECTION OPENING (stage + result) ================= */
 function showCollectionOpening(id) {
   const c = COLLECTION_CASES.find(x => x.id === id); if (!c) return;
@@ -1517,3 +1635,77 @@ $("#adClaimBtn").onclick = claimAd;
 $("#adModal").onclick = (e) => {
   if (e.target.id === "adModal" && !$("#adModalClose").disabled) closeAdModal();
 };
+
+// === VK AUTH ===
+async function loginWithVK() {
+  try {
+    await vkBridge.send('VKWebAppInit');
+    const launchParams = await vkBridge.send('VKWebAppGetLaunchParams');
+
+    const res = await fetch(`${API_URL}/auth/vk`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ raw_params: launchParams })
+    });
+    const data = await res.json();
+    if (res.ok) {
+      authToken = data.access_token;
+      localStorage.setItem("auth_token", authToken);
+      initGameAfterLogin(); // Загружаем прогресс
+    }
+  } catch (e) {
+    console.error("VK Auth Error", e);
+  }
+}
+
+// === TELEGRAM AUTH ===
+window.onTelegramAuth = async function (user) {
+  try {
+    const res = await fetch(`${API_URL}/auth/telegram`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ user_data: user })
+    });
+    const data = await res.json();
+    if (res.ok) {
+      authToken = data.access_token;
+      localStorage.setItem("auth_token", authToken);
+      initGameAfterLogin(); // Загружаем прогресс
+    }
+  } catch (e) {
+    console.error("TG Auth Error", e);
+  }
+};
+
+$("#logoutBtn").onclick = () => {
+  localStorage.removeItem("auth_token");
+  authToken = null;
+  location.reload(); // Перезагружаем страницу, чтобы показать экран входа
+};
+
+// === ГОСТЕВОЙ ВХОД (ТЕСТОВЫЙ) ===
+document.getElementById("guestLoginBtn").onclick = async () => {
+  try {
+    const testRes = await fetch(`${API_URL}/auth/test`, { method: "POST" });
+    const data = await testRes.json();
+
+    authToken = data.access_token;
+    localStorage.setItem("auth_token", authToken);
+
+    // Прячем модалку входа
+    document.getElementById("loginModal").style.display = "none";
+
+    // Запускаем загрузку прогресса
+    initServerSync();
+  } catch (e) {
+    console.error("Ошибка гостевого входа:", e);
+  }
+};
+
+// === ВЫХОД ИЗ АККАУНТА ===
+// (Тоже полезно добавить сюда)
+document.getElementById("logoutBtn")?.addEventListener("click", () => {
+  localStorage.removeItem("auth_token");
+  authToken = null;
+  location.reload();
+});

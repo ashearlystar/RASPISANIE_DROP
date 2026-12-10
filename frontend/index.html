@@ -29,7 +29,9 @@
                 class="ad-btn"
                 type="button"
                 aria-label="Смотреть рекламу"
-            ><img src="assets/icons/plus.svg"></button>
+            >
+                <img src="assets/icons/plus.svg">
+            </button>
         </div>
         <!-- group picker (every site open) -->
         <div id="picker" class="picker">
@@ -359,6 +361,43 @@
                 <button id="collectionResultAgain" class="btn glass green" type="button">Открыть ещё раз</button>
             </div>
         </div>
+        <!-- Модальное окно авторизации -->
+        <div id="loginModal" class="picker open" style="display: none;">
+            <div class="glass pbox" style="text-align: center; max-width: 400px;">
+                <h2 class="big" style="align-self: center;">Вход в игру</h2>
+                <p class="label small" style="margin-bottom: 20px;">Войди, чтобы сохранять свой прогресс и открывать кейсы на любом устройстве!</p>
+                <!-- Кнопка Telegram -->
+                <div id="tg-login-container" style="display: flex; justify-content: center; margin-bottom: 15px;">
+                    <script
+                        async
+                        src="https://telegram.org/js/telegram-widget.js?22"
+                        data-telegram-login="raspisanieD_bot"
+                        data-size="large"
+                        data-radius="14"
+                        data-onauth="onTelegramAuth(user)"
+                        data-request-access="write"
+                    ></script>
+                </div>
+                <!-- Кнопка VK (появится только если мы внутри VK) -->
+                <button
+                    id="vkLoginBtn"
+                    class="btn glass"
+                    type="button"
+                    onclick="loginWithVK()"
+                    style="width: 100%; display: none; margin-bottom: 15px; background: #0077FF; color: white;"
+                >
+                    Войти через VK
+                </button>
+                <button
+                    id="guestLoginBtn"
+                    class="btn glass small"
+                    type="button"
+                    style="width: 100%;"
+                >
+                    Играть как гость (без сохранения)
+                </button>
+            </div>
+        </div>
         <section id="profile" class="screen scroll">
             <button id="avatar" class="glass round avatar">
                 <img src="assets/av1.svg" alt>
@@ -375,6 +414,7 @@
                 круток
             </h2>
             <div id="history" class="list"></div>
+            <button id="logoutBtn" class="btn glass small" style="margin-top: 20px; opacity: 0.7;">Выйти из аккаунта</button>
         </section>
         <section id="settings" class="screen scroll">
             <h2 class="big">Настройки</h2>
@@ -576,5 +616,16 @@
         </div>
     </div>
     <script src="app.js"></script>
+    <!-- VK Bridge -->
+    <script src="https://unpkg.com/@vkontakte/vk-bridge/dist/browser.min.js"></script>
+    <!-- Telegram Widget (замени YOUR_BOT на имя своего бота) -->
+    <script
+        async
+        src="https://telegram.org/js/telegram-widget.js?22"
+        data-telegram-login="YOUR_BOT"
+        data-size="large"
+        data-onauth="onTelegramAuth(user)"
+        data-request-access="write"
+    ></script>
 </body>
 </html>
