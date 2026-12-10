@@ -1349,6 +1349,8 @@ async function initServerSync() {
       renderProfile();
       document.getElementById("loginModal").style.display = "none"; // Прячем окно
       console.log("✅ Прогресс успешно загружен с сервера!");
+      // Если группы нет — просим выбрать
+      if (!st.group) openPicker();
     }
   } catch (err) {
     console.error("❌ Не удалось подключиться к серверу.", err);
