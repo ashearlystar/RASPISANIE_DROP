@@ -1233,8 +1233,8 @@ async function initServerSync() {
         VKID.Config.init({
           app: 54956873, // ID от VK ID
           redirectUrl: 'https://raspisanie-drop-web-main.vercel.app/',
-          responseMode: VKID.ConfigResponseMode.Callback,
-          source: VKID.ConfigSource.LOWCODE,
+          responseMode: 'callback', // <--- Заменили константу на строку
+          source: 'lowcode',        // <--- Заменили константу на строку
           scope: 'vkid.personal_info',
         });
 
