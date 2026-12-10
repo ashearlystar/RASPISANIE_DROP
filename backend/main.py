@@ -105,10 +105,15 @@ async def auth_vk(request: Request, db: Session = Depends(get_db)):
     auth_data = await request.json()
     raw_params = auth_data.get("raw_params")
     
+    # Убираем знак вопроса в начале, если он есть
+    if raw_params and raw_params.startswith('?'):
+        raw_params = raw_params[1:]
+        
     try:
         launch_params = vk_authenticator.get_verified_launch_params(raw_params)
-    except Exception:
-        raise HTTPException(status_code=401, detail="Неверная подпись VK")
+    except Exception as e:
+        print(f"❌ VK AUTH ERROR: {e}") # <--- ЭТО ПОКАЖЕТ ПРИЧИНУ В ЛОГАХ RENDER
+        raise HTTPException(status_code=401, detail=f"Ошибка подписи: {str(e)}")
         
     if not launch_params:
         raise HTTPException(status_code=401, detail="Ошибка параметров VK")
