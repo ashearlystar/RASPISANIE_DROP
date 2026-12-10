@@ -1180,37 +1180,60 @@ $("#name").oninput = e => { st.name = e.target.value; store.set("name", st.name)
 /* ================= START ================= */
 
 async function initServerSync() {
+  // 1. Проверяем, вернулись ли мы из VK OAuth
+  const urlParams = new URLSearchParams(window.location.search);
+  const vkCode = urlParams.get('code');
+  if (vkCode && !authToken) {
+    try {
+      const redirectUri = window.location.origin + "/";
+      const res = await fetch(`${API_URL}/auth/vk-oauth`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code: vkCode, redirect_uri: redirectUri })
+      });
+      const data = await res.json();
+      if (res.ok) {
+        authToken = data.access_token;
+        localStorage.setItem("auth_token", authToken);
+        window.history.replaceState({}, document.title, window.location.pathname);
+      } else {
+        console.error("VK OAuth error:", data.detail);
+      }
+    } catch (e) {
+      console.error("VK OAuth callback error:", e);
+    }
+  }
+
+  // 2. Если токена всё ещё нет — показываем экран входа
   if (!authToken) {
     document.getElementById("loginModal").style.display = "grid";
 
-    // ЖЕЛЕЗОБЕТОННАЯ ПРОВЕРКА: ищем vk_app_id в URL или смотрим, откуда пришел запрос
     const isVK = window.location.href.includes('vk_app_id=') ||
       document.referrer.includes('vk.com') ||
       document.referrer.includes('vk.ru');
 
     if (isVK) {
-      // === РЕЖИМ ВКОНТАКТЕ ===
-      document.getElementById("vkLoginBtn").style.display = "block";
-      document.getElementById("tg-login-container").style.display = "none"; // Убиваем ТГ
+      // Внутри VK Mini App
+      document.getElementById("vkLoginBtn").style.display = "none";
+      document.getElementById("tg-login-container").style.display = "none";
 
-      // Ждем пару секунд, чтобы vkBridge успел загрузиться
       setTimeout(async () => {
         if (window.vkBridge) {
           try {
             await vkBridge.send('VKWebAppInit');
-            loginWithVK(); // Автоматически входим
+            loginWithVK();
           } catch (e) {
             console.error("VK Init Error:", e);
           }
-        } else {
-          console.error("VK Bridge так и не загрузился. Проверь CDN.");
         }
       }, 1000);
-
     } else {
-      // === РЕЖИМ ОБЫЧНОГО БРАУЗЕРА ===
-      document.getElementById("vkLoginBtn").style.display = "none";
+      // Обычный браузер — показываем ОБЕ кнопки
+      document.getElementById("vkLoginBtn").style.display = "block";
       document.getElementById("tg-login-container").style.display = "flex";
+
+      // Переназначаем кнопку на OAuth-флоу
+      document.getElementById("vkLoginBtn").onclick = loginWithVKOAuth;
 
       if (!window.TelegramLoginWidget) {
         const script = document.createElement('script');
@@ -1668,11 +1691,18 @@ async function loginWithVK() {
     await vkBridge.send('VKWebAppInit');
     const launchParams = await vkBridge.send('VKWebAppGetLaunchParams');
 
-    // Отправляем объект как есть
+    // Дополнительно запрашиваем данные пользователя (имя, фамилию)
+    let userInfo = null;
+    try {
+      userInfo = await vkBridge.send('VKWebAppGetUserInfo');
+    } catch (e) {
+      console.warn("Не удалось получить user info:", e);
+    }
+
     const res = await fetch(`${API_URL}/auth/vk`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ params: launchParams })
+      body: JSON.stringify({ params: launchParams, user_info: userInfo })
     });
 
     const data = await res.json();
@@ -1744,3 +1774,9 @@ document.getElementById("logoutBtn")?.addEventListener("click", () => {
   authToken = null;
   location.reload();
 });
+
+function loginWithVKOAuth() {
+  const VK_APP_ID = "54956115"; // Замени на свой ID
+  const redirectUri = window.location.origin + "/";
+  window.location.href = `https://oauth.vk.com/authorize?client_id=${VK_APP_ID}&redirect_uri=${encodeURIComponent(redirectUri)}&response_type=code&scope=email&v=5.199&display=page`;
+}

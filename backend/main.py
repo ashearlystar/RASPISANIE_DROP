@@ -78,52 +78,74 @@ class SaveStateSchema(BaseModel):
 import hmac
 import hashlib
 import urllib.parse
+import httpx
 
-@app.post("/api/auth/vk")
-async def auth_vk(request: Request, db: Session = Depends(get_db)):
+@app.post("/api/auth/vk-oauth")
+async def auth_vk_oauth(request: Request, db: Session = Depends(get_db)):
+    vk_app_id = os.getenv("VK_APP_ID")
     vk_secret = os.getenv("VK_SECRET_TOKEN")
-    if not vk_secret:
-        raise HTTPException(status_code=500, detail="VK_SECRET_TOKEN не настроен на сервере")
-        
+    
+    if not vk_app_id or not vk_secret:
+        raise HTTPException(status_code=500, detail="VK credentials not configured")
+    
     body = await request.json()
-    params = body.get("params")
+    code = body.get("code")
+    redirect_uri = body.get("redirect_uri")
     
-    if not params:
-        raise HTTPException(status_code=400, detail="Нет данных от VK")
-        
-    # Извлекаем подпись
-    received_sign = params.pop("sign", None)
-    if not received_sign:
-        raise HTTPException(status_code=400, detail="Нет подписи VK")
-        
-    # Сортируем ключи и кодируем значения (как это требует VK)
-    sorted_params = sorted(params.items())
-    query_string = urllib.parse.urlencode(sorted_params)
+    if not code or not redirect_uri:
+        raise HTTPException(status_code=400, detail="Missing code or redirect_uri")
     
-    # Считаем подпись
-    secret_key_bytes = vk_secret.encode('utf-8')
-    # Считаем HMAC-SHA256, кодируем в Base64 URL-safe и убираем '=' на конце
-    hmac_digest = hmac.new(secret_key_bytes, query_string.encode('utf-8'), hashlib.sha256).digest()
-    computed_sign = base64.urlsafe_b64encode(hmac_digest).decode('utf-8').rstrip('=')
+    # Обмениваем code на access_token
+    async with httpx.AsyncClient() as client:
+        resp = await client.get(
+            "https://oauth.vk.com/access_token",
+            params={
+                "client_id": vk_app_id,
+                "client_secret": vk_secret,
+                "redirect_uri": redirect_uri,
+                "code": code
+            }
+        )
+        data = resp.json()
     
-    # Проверяем
-    if computed_sign != received_sign:
-        print(f"❌ VK SIGN MISMATCH!")
-        print(f"Строка: {query_string}")
-        print(f"Наш хеш: {computed_sign}")
-        print(f"Хеш ВК: {received_sign}")
-        raise HTTPException(status_code=401, detail="Неверная подпись VK")
-        
-    vk_id = str(params.get("vk_user_id"))
+    if "access_token" not in data:
+        raise HTTPException(status_code=401, detail=f"VK OAuth error: {data.get('error_description', 'Unknown')}")
     
-    # Ищем или создаем пользователя
+    vk_id = str(data["user_id"])
+    access_token_vk = data["access_token"]
+    
+    # Получаем имя
+    name = f"VK_{vk_id}"
+    try:
+        async with httpx.AsyncClient() as client:
+            user_resp = await client.get(
+                "https://api.vk.com/method/users.get",
+                params={
+                    "user_ids": vk_id,
+                    "access_token": access_token_vk,
+                    "v": "5.199"
+                }
+            )
+            user_data = user_resp.json()
+        if user_data.get("response") and len(user_data["response"]) > 0:
+            u = user_data["response"][0]
+            full_name = f"{u.get('first_name', '')} {u.get('last_name', '')}".strip()
+            if full_name:
+                name = full_name
+    except Exception as e:
+        print(f"Не удалось получить имя VK: {e}")
+    
     user = db.query(models.User).filter(models.User.vk_id == vk_id).first()
     if not user:
-        user = models.User(vk_id=vk_id, name=f"VK_{vk_id}")
+        user = models.User(vk_id=vk_id, name=name)
         db.add(user)
         db.commit()
         db.refresh(user)
-        
+    else:
+        if user.name.startswith("VK_") or user.name.startswith("id_"):
+            user.name = name
+            db.commit()
+    
     token = create_access_token({"user_id": user.id})
     return {"access_token": token, "token_type": "bearer"}
 
