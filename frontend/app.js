@@ -1171,7 +1171,13 @@ function renderProfile() {
     b.textContent = new Date(r.t).toLocaleString("ru", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
     row.append(a, b); h.append(row);
   });
+  const logoutBtn = $("#logoutBtn");
+  if (logoutBtn) {
+    const isGuest = localStorage.getItem("is_guest") === "true";
+    logoutBtn.textContent = isGuest ? "Войти в аккаунт" : "Выйти из аккаунта";
+  }
 }
+
 $("#avatar").onclick = () => { st.avatar = AVATARS[(AVATARS.indexOf(st.avatar) + 1) % AVATARS.length]; store.set("avatar", st.avatar); renderProfile(); };
 $("#name").oninput = e => { st.name = e.target.value; store.set("name", st.name); };
 /* ================= START ================= */
@@ -1289,6 +1295,7 @@ async function initServerSync() {
                 if (res.ok) {
                   authToken = resData.access_token;
                   localStorage.setItem("auth_token", authToken);
+                  localStorage.setItem("is_guest", "false");
                   document.getElementById("loginModal").style.display = "none";
                   initServerSync();
                 } else {
@@ -1790,6 +1797,7 @@ async function loginWithVK() {
     if (res.ok) {
       authToken = data.access_token;
       localStorage.setItem("auth_token", authToken);
+      localStorage.setItem("is_guest", "false");
       document.getElementById("loginModal").style.display = "none";
       initServerSync();
     } else {
@@ -1813,8 +1821,7 @@ window.onTelegramAuth = async function (user) {
     if (res.ok) {
       authToken = data.access_token;
       localStorage.setItem("auth_token", authToken);
-
-      // Прячем окно входа
+      localStorage.setItem("is_guest", "false");
       document.getElementById("loginModal").style.display = "none";
       initServerSync(); // Загружаем прогресс
     }
@@ -1824,9 +1831,11 @@ window.onTelegramAuth = async function (user) {
 };
 
 $("#logoutBtn").onclick = () => {
+  const isGuest = localStorage.getItem("is_guest") === "true";
   localStorage.removeItem("auth_token");
+  localStorage.removeItem("is_guest");
   authToken = null;
-  location.reload(); // Перезагружаем страницу, чтобы показать экран входа
+  location.reload();
 };
 
 // === ГОСТЕВОЙ ВХОД (ТЕСТОВЫЙ) ===
@@ -1837,7 +1846,7 @@ document.getElementById("guestLoginBtn").onclick = async () => {
 
     authToken = data.access_token;
     localStorage.setItem("auth_token", authToken);
-
+    localStorage.setItem("is_guest", "true");
     // Прячем модалку входа
     document.getElementById("loginModal").style.display = "none";
 
@@ -1847,17 +1856,3 @@ document.getElementById("guestLoginBtn").onclick = async () => {
     console.error("Ошибка гостевого входа:", e);
   }
 };
-
-// === ВЫХОД ИЗ АККАУНТА ===
-// (Тоже полезно добавить сюда)
-document.getElementById("logoutBtn")?.addEventListener("click", () => {
-  localStorage.removeItem("auth_token");
-  authToken = null;
-  location.reload();
-});
-
-function loginWithVKOAuth() {
-  const VK_APP_ID = "54956115"; // Замени на свой ID
-  const redirectUri = window.location.origin + "/";
-  window.location.href = `https://oauth.vk.com/authorize?client_id=${VK_APP_ID}&redirect_uri=${encodeURIComponent(redirectUri)}&response_type=code&scope=vkid.personal_info&v=5.199&display=page`;
-}
