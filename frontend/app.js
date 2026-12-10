@@ -1161,16 +1161,25 @@ function renderProfile() {
   $("#avatar").innerHTML = `<img src="${st.avatar}" alt="">`;
   const ra = $("#railAvatarImg");
   if (ra) ra.src = st.avatar;
-  $("#name").value = st.name; say("#pGroup", `Группа: ${st.group ?? "—"}`);
-  const h = $("#history"); h.innerHTML = "";
-  if (!st.history.length) { h.innerHTML = '<p class="empty">Пока пусто</p>'; return; }
-  st.history.forEach((r, i) => {
-    const row = document.createElement("div"); row.className = "glass row"; row.style.setProperty("--row-i", i);
-    const a = document.createElement("span"), b = document.createElement("small");
-    a.textContent = `${r.g} • ${DAYS[r.d][0]} • ${RN[r.r]} • ${PARTS[r.p]}`; a.style.color = COL[r.r];
-    b.textContent = new Date(r.t).toLocaleString("ru", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
-    row.append(a, b); h.append(row);
-  });
+  $("#name").value = st.name;
+  say("#pGroup", `Группа: ${st.group ?? "—"}`);
+
+  // Отрисовка истории
+  const h = $("#history");
+  h.innerHTML = "";
+  if (!st.history.length) {
+    h.innerHTML = '<p class="empty">Пока пусто</p>';
+  } else {
+    st.history.forEach((r, i) => {
+      const row = document.createElement("div"); row.className = "glass row"; row.style.setProperty("--row-i", i);
+      const a = document.createElement("span"), b = document.createElement("small");
+      a.textContent = `${r.g} • ${DAYS[r.d][0]} • ${RN[r.r]} • ${PARTS[r.p]}`; a.style.color = COL[r.r];
+      b.textContent = new Date(r.t).toLocaleString("ru", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+      row.append(a, b); h.append(row);
+    });
+  }
+
+  // Смена текста кнопки (теперь она выполняется ВСЕГДА)
   const logoutBtn = $("#logoutBtn");
   if (logoutBtn) {
     const isGuest = localStorage.getItem("is_guest") === "true";
