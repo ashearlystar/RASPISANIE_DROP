@@ -1,4 +1,5 @@
 import os
+import base64
 from datetime import datetime, timedelta
 from typing import List, Optional, Dict, Any
 
@@ -101,7 +102,9 @@ async def auth_vk(request: Request, db: Session = Depends(get_db)):
     
     # Считаем подпись
     secret_key_bytes = vk_secret.encode('utf-8')
-    computed_sign = hmac.new(secret_key_bytes, query_string.encode('utf-8'), hashlib.sha256).hexdigest()
+    # Считаем HMAC-SHA256, кодируем в Base64 URL-safe и убираем '=' на конце
+    hmac_digest = hmac.new(secret_key_bytes, query_string.encode('utf-8'), hashlib.sha256).digest()
+    computed_sign = base64.urlsafe_b64encode(hmac_digest).decode('utf-8').rstrip('=')
     
     # Проверяем
     if computed_sign != received_sign:
