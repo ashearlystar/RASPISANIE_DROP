@@ -240,16 +240,6 @@ def save_my_state(state: SaveStateSchema, user_id: int = Depends(get_current_use
     db.commit()
     return {"status": "success"}
 
-# === ВРЕМЕННЫЙ ЭНДПОИНТ ДЛЯ СБРОСА БАЗЫ (УДАЛИТЬ ПОСЛЕ ТЕСТОВ) ===
-@app.get("/api/admin/reset")
-def reset_database(db: Session = Depends(get_db)):
-    # Удаляем все записи из всех таблиц
-    db.query(models.InventoryItem).delete()
-    db.query(models.HistoryLog).delete()
-    db.query(models.User).delete()
-    db.commit()
-    return {"status": "success", "message": "База данных полностью очищена! Все пользователи удалены."}
-
 from jose import jwt
 import httpx
 

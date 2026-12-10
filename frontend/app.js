@@ -1206,7 +1206,7 @@ async function initServerSync() {
       } catch (e) {
         console.error("TG OIDC callback error:", e);
       }
-    } 
+    }
     // Иначе это возврат от VK ID (у VK нет state="tg")
     else {
       try {
@@ -1356,10 +1356,9 @@ async function initServerSync() {
 }
 
 // === ЗАПУСК ИГРЫ ===
-// === ЗАПУСК ИГРЫ ===
-Object.keys(rounds).forEach(k => { 
-  const r = rounds[k]; 
-  if (!k.includes(":") || !r.rar || !Array.isArray(r.list) || !r.list.every(g => GROUPS.includes(g))) delete rounds[k]; 
+Object.keys(rounds).forEach(k => {
+  const r = rounds[k];
+  if (!k.includes(":") || !r.rar || !Array.isArray(r.list) || !r.list.every(g => GROUPS.includes(g))) delete rounds[k];
 });
 
 if (st.group) activeDept = deptForGroup(st.group).id;
@@ -1369,28 +1368,38 @@ loadSchedules().then(() => { renderCases(); save(); }).catch(err => console.warn
 
 // Функция, которая запускает авторизацию
 function startInit() {
+  console.log("🚀 startInit called, authToken:", authToken);
   initServerSync();
 }
 
 // Управление экраном приветствия
 if (!store.get("welcomeShown", false)) {
   showWelcome();
-  
-  // Когда нажимают "Понятно, играем!"
+
+  // Закрытие по кнопке ОК
   document.getElementById("welcomeOk").onclick = () => {
     document.getElementById("welcomeModal").classList.remove("open");
     store.set("welcomeShown", true);
-    startInit(); // Запускаем авторизацию
+    startInit();
   };
-  
-  // Если закрывают крестиком
+
+  // Закрытие по крестику
   document.getElementById("welcomeClose").onclick = () => {
     document.getElementById("welcomeModal").classList.remove("open");
     store.set("welcomeShown", true);
     startInit();
   };
+
+  // Закрытие по клику на фон (вне модалки)
+  document.getElementById("welcomeModal").onclick = (e) => {
+    if (e.target.id === "welcomeModal") {
+      document.getElementById("welcomeModal").classList.remove("open");
+      store.set("welcomeShown", true);
+      startInit();
+    }
+  };
 } else {
-  // Если гайд уже видели, сразу запускаем авторизацию
+  // Гайд уже видели — сразу запускаем авторизацию
   startInit();
 }
 /* ================= COLLECTION OPENING (stage + result) ================= */
