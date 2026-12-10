@@ -1670,7 +1670,10 @@ window.onTelegramAuth = async function (user) {
     if (res.ok) {
       authToken = data.access_token;
       localStorage.setItem("auth_token", authToken);
-      initGameAfterLogin(); // Загружаем прогресс
+      
+      // Прячем окно входа
+      document.getElementById("loginModal").style.display = "none"; 
+      initServerSync(); // Загружаем прогресс
     }
   } catch (e) {
     console.error("TG Auth Error", e);
