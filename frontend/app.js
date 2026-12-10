@@ -1,6 +1,6 @@
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 
-const API_URL = "https://fa3d630db035be.app.lhr.life/api";
+const API_URL = "https://raspisanie-drop.onrender.com/api";
 let currentUserId = null;
 let authToken = localStorage.getItem("auth_token") || null;
 
