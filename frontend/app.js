@@ -1333,6 +1333,7 @@ async function initServerSync() {
       collectionDropped = state.collectionDropped;
       st.group = state.group;
       inv = state.inventory;
+      st.history = state.history || [];
 
       // Мгновенно обновляем имя и аватар в сайдбаре и профиле
       const ru = $("#railUser"), rg = $("#railGroup"), ra = $("#railAvatarImg");

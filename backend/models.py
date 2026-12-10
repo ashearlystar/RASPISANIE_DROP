@@ -31,6 +31,7 @@ class User(Base):
     # Состояние кейсов и дропов
     rounds_state = Column(JSON, default=dict)
     collection_dropped = Column(JSON, default=dict)
+    history_state = Column(JSON, default=list)
     
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     

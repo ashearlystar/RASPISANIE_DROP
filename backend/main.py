@@ -212,6 +212,7 @@ def get_my_state(user_id: int = Depends(get_current_user_id), db: Session = Depe
         "rounds": user.rounds_state,
         "collectionDropped": user.collection_dropped,
         "group": user.group_name,
+        "history": user.history_state or [],
         "inventory": [{"g": i.group_name, "d": i.day_index, "r": i.rarity, "p": i.part, "x": bool(i.is_locked)} for i in inventory]
     }
 
@@ -226,6 +227,7 @@ def save_my_state(state: SaveStateSchema, user_id: int = Depends(get_current_use
     user.rounds_state = state.rounds
     user.collection_dropped = state.collectionDropped
     user.group_name = state.group
+    user.history_state = state.history
     
     db.query(models.InventoryItem).filter(models.InventoryItem.user_id == user_id).delete()
     for item in state.inventory:
