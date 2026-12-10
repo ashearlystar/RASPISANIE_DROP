@@ -5391,3 +5391,17 @@ body.has-group.result-active .info-btn {
     min-width: 200px !important;
     opacity: 1 !important;
 }
+
+/* Кнопка входа/выхода в профиле под группой */
+#profile #logoutBtn {
+    flex-shrink: 0 !important;
+    min-height: 42px !important;
+    height: auto !important;
+    padding: 10px 22px !important;
+    align-self: center !important;
+    width: auto !important;
+    min-width: 180px !important;
+    margin: 4px auto 0 !important;
+    font-size: 12px !important;
+    letter-spacing: 0.04em !important;
+}
