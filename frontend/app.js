@@ -473,6 +473,11 @@ function renderScheduleScreen() {
 
   btn.textContent = `Группа: ${group}`;
 
+  if (Object.keys(SCH).length === 0) {
+    $("#schedContent").innerHTML = `<div class="sched-empty">⏳ Загрузка расписаний...</div>`;
+    return;
+  }
+
   const renderDay = (d, title) => {
     const html = lessonsHTML(group, d, 3); // part 3 = полное расписание
     // Извлекаем только список пар без шапки
@@ -538,7 +543,13 @@ function openPicker() {
     activeDept = deptForGroup(g).id;
     renderCases();
     $("#picker").classList.remove("open");
-    goHome();
+
+    // Если в режиме расписания — остаёмся в нём
+    if (currentMode === "schedule") {
+      renderScheduleScreen();
+    } else {
+      goHome();
+    }
   };
   if (search) search.value = "";
   renderGroupList(list, pick);
@@ -1457,7 +1468,7 @@ if (st.group) activeDept = deptForGroup(st.group).id;
 renderCases();
 showTab("home");
 
-loadSchedules().then(() => { renderCases(); }).catch(err => console.warn("Не удалось загрузить часть расписаний", err));
+loadSchedules().then(() => { renderCases(); if (currentMode === "schedule") renderScheduleScreen(); }).catch(err => console.warn("Не удалось загрузить часть расписаний", err));
 
 switchMode(currentMode);
 

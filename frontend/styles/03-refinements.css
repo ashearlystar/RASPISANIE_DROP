@@ -5408,12 +5408,24 @@ body.has-group.result-active .info-btn {
 
 /* ===== Переключатель режимов (шапка) ===== */
 .mode-switcher {
+    position: fixed;
+    top: 68px;
+    right: 210px;
+    z-index: 35;
     display: flex;
     gap: 4px;
     padding: 4px;
-    background: rgba(255, 255, 255, 0.05);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    margin-left: auto;
+    background: rgba(20, 12, 24, 0.9);
+    backdrop-filter: blur(20px);
+    border: 1px solid rgba(255, 255, 255, 0.13);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
+}
+
+@media (max-width: 820px) {
+    .mode-switcher {
+        top: 60px;
+        right: 12px;
+    }
 }
 
 .mode-btn {
