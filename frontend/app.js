@@ -1667,24 +1667,22 @@ async function loginWithVK() {
   try {
     await vkBridge.send('VKWebAppInit');
     const launchParams = await vkBridge.send('VKWebAppGetLaunchParams');
-    
-    // Превращаем объект в строку (URLSearchParams)
+
+    // Превращаем объект от ВК в строку (URLSearchParams)
     const rawString = new URLSearchParams(launchParams).toString();
 
     const res = await fetch(`${API_URL}/auth/vk`, {
       method: "POST",
-      headers: { 
-        // ОТПРАВЛЯЕМ СТРОКУ В ЗАГОЛОВКЕ
-        "Authorization": `Bearer ${rawString}` 
-      }
+      headers: { "Content-Type": "application/json" }, // Обычный JSON
+      body: JSON.stringify({ raw_params: rawString }) // Передаем строку в теле
     });
-    
+
     const data = await res.json();
     if (res.ok) {
       authToken = data.access_token;
       localStorage.setItem("auth_token", authToken);
       document.getElementById("loginModal").style.display = "none";
-      initServerSync(); 
+      initServerSync();
     } else {
       console.error("Ошибка VK Auth:", data.detail);
       alert("Ошибка входа через VK: " + data.detail);
