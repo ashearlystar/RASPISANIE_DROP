@@ -292,9 +292,36 @@ function uniq(list) {
 /* ---------- schedules (data/<group>.json) ---------- */
 const SCH = {};
 async function loadSchedules() {
+  console.log("🔍 loadSchedules START. location:", window.location.href);
+  let ok = 0, fail = 0;
+  const errors = [];
+
   await Promise.all(GROUPS.map(async g => {
-    try { const url = new URL(`data/${encodeURIComponent(g)}.json`, window.location.href); const r = await fetch(url.href); if (r.ok) SCH[g] = await r.json(); } catch { }
+    try {
+      const url = new URL(`data/${encodeURIComponent(g)}.json`, window.location.href);
+      const r = await fetch(url.href);
+      if (r.ok) {
+        try {
+          SCH[g] = await r.json();
+          ok++;
+        } catch (parseErr) {
+          fail++;
+          errors.push(`${g}: JSON parse error (${parseErr.message})`);
+        }
+      } else {
+        fail++;
+        errors.push(`${g}: HTTP ${r.status} на ${url.href}`);
+      }
+    } catch (e) {
+      fail++;
+      errors.push(`${g}: ${e.message}`);
+    }
   }));
+
+  console.log(`📚 Расписания: OK=${ok}, FAIL=${fail}`);
+  if (errors.length) console.log("❌ Ошибки:", errors.slice(0, 5));
+  console.log("📋 SCH keys (первые 5):", Object.keys(SCH).slice(0, 5));
+  console.log("📋 SCH['609-31'] есть?", !!SCH['609-31']);
 }
 function slotsOf(g, d) {
   const raw = SCH[g]?.days?.[DAYS[d][0]];
