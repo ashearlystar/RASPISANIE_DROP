@@ -292,39 +292,11 @@ function uniq(list) {
 /* ---------- schedules (data/<group>.json) ---------- */
 const SCH = {};
 async function loadSchedules() {
-  console.log("🔍 loadSchedules START. location:", window.location.href);
-  let ok = 0, fail = 0;
-  const errors = [];
-
   await Promise.all(GROUPS.map(async g => {
-    try {
-      const url = new URL(`data/${encodeURIComponent(g)}.json`, window.location.href);
-      const r = await fetch(url.href);
-      if (r.ok) {
-        try {
-          SCH[g] = await r.json();
-          ok++;
-        } catch (parseErr) {
-          fail++;
-          errors.push(`${g}: JSON parse error (${parseErr.message})`);
-        }
-      } else {
-        fail++;
-        errors.push(`${g}: HTTP ${r.status} на ${url.href}`);
-      }
-    } catch (e) {
-      fail++;
-      errors.push(`${g}: ${e.message}`);
-    }
+    try { const r = await fetch(`data/${encodeURIComponent(g)}.json`); if (r.ok) SCH[g] = await r.json(); } catch { }
   }));
-
-  console.log(`📚 Расписания: OK=${ok}, FAIL=${fail}`);
-  if (errors.length) console.log("❌ Ошибки:", errors.slice(0, 5));
-  console.log("📋 SCH keys (первые 5):", Object.keys(SCH).slice(0, 5));
-  console.log("📋 SCH['609-31'] есть?", !!SCH['609-31']);
 }
 function slotsOf(g, d) {
-  console.log(`slotsOf(${g}, ${d}) → SCH[g] = ${!!SCH[g]}`);
   const raw = SCH[g]?.days?.[DAYS[d][0]];
   if (!Array.isArray(raw)) return null;
   const m = new Map();
@@ -1411,10 +1383,7 @@ if (st.group) activeDept = deptForGroup(st.group).id;
 renderCases();
 showTab("home");
 
-loadSchedules().then(() => {
-  console.log("📚 Расписания загружены, рендерю кейсы заново");
-  renderCases();
-}).catch(err => console.warn("❌ Не удалось загрузить расписания:", err));
+loadSchedules().then(() => { renderCases(); }).catch(err => console.warn("Не удалось загрузить часть расписаний", err));
 
 // Управление экраном приветствия
 if (!store.get("welcomeShown", false)) {
