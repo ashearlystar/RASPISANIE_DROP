@@ -76,6 +76,7 @@ class SaveStateSchema(BaseModel):
 
 import hmac
 import hashlib
+import urllib.parse
 
 @app.post("/api/auth/vk")
 async def auth_vk(request: Request, db: Session = Depends(get_db)):
@@ -89,24 +90,25 @@ async def auth_vk(request: Request, db: Session = Depends(get_db)):
     if not params:
         raise HTTPException(status_code=400, detail="Нет данных от VK")
         
-    # Извлекаем подпись и удаляем её из словаря
+    # Извлекаем подпись
     received_sign = params.pop("sign", None)
     if not received_sign:
         raise HTTPException(status_code=400, detail="Нет подписи VK")
         
-    # Сортируем оставшиеся ключи
-    sorted_keys = sorted(params.keys())
+    # Сортируем ключи и кодируем значения (как это требует VK)
+    sorted_params = sorted(params.items())
+    query_string = urllib.parse.urlencode(sorted_params)
     
-    # Собираем строку вида vk_app_id=123&vk_user_id=456
-    query_string = "&".join(f"{k}={params[k]}" for k in sorted_keys)
-    
-    # Считаем HMAC-SHA256
+    # Считаем подпись
     secret_key_bytes = vk_secret.encode('utf-8')
     computed_sign = hmac.new(secret_key_bytes, query_string.encode('utf-8'), hashlib.sha256).hexdigest()
     
-    # Сравниваем подписи
+    # Проверяем
     if computed_sign != received_sign:
-        print(f"❌ VK SIGN MISMATCH! Computed: {computed_sign}, Received: {received_sign}")
+        print(f"❌ VK SIGN MISMATCH!")
+        print(f"Строка: {query_string}")
+        print(f"Наш хеш: {computed_sign}")
+        print(f"Хеш ВК: {received_sign}")
         raise HTTPException(status_code=401, detail="Неверная подпись VK")
         
     vk_id = str(params.get("vk_user_id"))
