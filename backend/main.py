@@ -179,18 +179,15 @@ async def auth_telegram(request: Request, db: Session = Depends(get_db)):
     token = create_access_token({"user_id": user.id})
     return {"access_token": token, "token_type": "bearer"}
 
-# --- ВРЕМЕННЫЙ ТЕСТОВЫЙ ЭНДПОИНТ (ПОТОМ УДАЛИМ) ---
+# --- ВРЕМЕННЫЙ ТЕСТОВЫЙ ЭНДПОИНТ (ПОТОМ УДАЛИМ (А МОЖЕТ И НЕТ)) ---
 @app.post("/api/auth/test")
 def auth_test(db: Session = Depends(get_db)):
-    # Ищем или создаем пользователя "TestUser"
-    user = db.query(models.User).filter(models.User.name == "TestUser").first()
+    user = db.query(models.User).filter(models.User.name == "Гость").first()
     if not user:
-        user = models.User(name="TestUser")
+        user = models.User(name="Гость")
         db.add(user)
         db.commit()
         db.refresh(user)
-    
-    # Генерируем для него токен
     token = create_access_token({"user_id": user.id})
     return {"access_token": token, "token_type": "bearer"}
 # ---------------------------------------------------
