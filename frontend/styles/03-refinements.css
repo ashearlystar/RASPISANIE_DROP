@@ -5317,12 +5317,12 @@ body.has-group.result-active .info-btn {
     #upgrader .up .wheel {
         width: 210px !important;
         height: 210px !important;
-        flex: 0 0 210px !important; 
+        flex: 0 0 210px !important;
         margin: 0 !important;
         padding: 0 !important;
         position: relative !important;
     }
-    
+
     /* Внутренний кружок с процентами на ПК */
     #upgrader #upPct {
         width: 74px !important;
@@ -5344,7 +5344,7 @@ body.has-group.result-active .info-btn {
 
     /* Боковые карточки занимают всё оставшееся место */
     #upgrader .up .mini {
-        flex: 1 1 0% !important; 
+        flex: 1 1 0% !important;
         width: auto !important;
         min-width: 0 !important;
         min-height: 100px !important;
@@ -5354,9 +5354,12 @@ body.has-group.result-active .info-btn {
     #upgrader .up .wheel {
         flex: 0 0 clamp(120px, 38vw, 160px) !important;
         width: clamp(120px, 38vw, 160px) !important;
-        height: auto !important; /* Убираем фиксированную высоту */
-        aspect-ratio: 1 / 1 !important; /* Жестко задаем пропорции круга */
-        align-self: center !important; /* Запрещаем растягиваться по высоте */
+        height: auto !important;
+        /* Убираем фиксированную высоту */
+        aspect-ratio: 1 / 1 !important;
+        /* Жестко задаем пропорции круга */
+        align-self: center !important;
+        /* Запрещаем растягиваться по высоте */
         margin: 0 !important;
         padding: 0 !important;
         position: relative !important;
@@ -5375,4 +5378,16 @@ body.has-group.result-active .info-btn {
     inset: 0 !important;
     width: 100% !important;
     height: 100% !important;
+}
+
+/* Фикс кнопки выхода в профиле (чтобы не сжималась) */
+#logoutBtn {
+    flex-shrink: 0 !important;
+    min-height: 48px !important;
+    height: auto !important;
+    padding: 12px 24px !important;
+    align-self: center !important;
+    width: auto !important;
+    min-width: 200px !important;
+    opacity: 1 !important;
 }
