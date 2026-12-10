@@ -1,0 +1,5 @@
+{
+  "redirects": [
+    { "source": "/frontend/:path*", "destination": "/:path*", "permanent": false }
+  ]
+}
