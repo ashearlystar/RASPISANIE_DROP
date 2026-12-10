@@ -1196,15 +1196,13 @@ async function initServerSync() {
         authToken = data.access_token;
         localStorage.setItem("auth_token", authToken);
         window.history.replaceState({}, document.title, window.location.pathname);
-      } else {
-        console.error("VK OAuth error:", data.detail);
       }
     } catch (e) {
       console.error("VK OAuth callback error:", e);
     }
   }
 
-  // 2. Если токена всё ещё нет — показываем экран входа
+  // 2. Если токена нет — показываем экран входа
   if (!authToken) {
     document.getElementById("loginModal").style.display = "grid";
 
@@ -1214,149 +1212,125 @@ async function initServerSync() {
 
     if (isVK) {
       // Внутри VK Mini App
-      document.getElementById("vkLoginBtn").style.display = "none";
+      document.getElementById("vk-id-container").style.display = "none";
       document.getElementById("tg-login-container").style.display = "none";
-
       setTimeout(async () => {
         if (window.vkBridge) {
           try {
             await vkBridge.send('VKWebAppInit');
             loginWithVK();
-          } catch (e) {
-            console.error("VK Init Error:", e);
-          }
+          } catch (e) { console.error("VK Init Error:", e); }
         }
       }, 1000);
-    }
-  } else {
-    // === РЕЖИМ ОБЫЧНОГО БРАУЗЕРА (САЙТ VERCEL) ===
-    document.getElementById("vk-id-container").style.display = "flex";
-    document.getElementById("tg-login-container").style.display = "flex";
+    } else {
+      // === РЕЖИМ ОБЫЧНОГО БРАУЗЕРА (САЙТ VERCEL) ===
+      document.getElementById("vk-id-container").style.display = "flex";
+      document.getElementById("tg-login-container").style.display = "flex";
 
-    // Инициализируем VK ID One Tap
-    if (window.VKIDSDK) {
-      const VKID = window.VKIDSDK;
-
-      VKID.Config.init({
-        app: 54956873, // Твой НОВЫЙ ID от VK ID
-        redirectUrl: 'https://raspisanie-drop-web-main.vercel.app/',
-        responseMode: VKID.ConfigResponseMode.Callback,
-        source: VKID.ConfigSource.LOWCODE,
-        scope: 'vkid.personal_info',
-      });
-
-      // Очищаем контейнер, чтобы не было дублей при перезагрузке
-      document.getElementById("vk-id-container").innerHTML = "";
-
-      const oneTap = new VKID.OneTap();
-      oneTap.render({
-        container: document.getElementById("vk-id-container"),
-        showAlternativeLogin: true, // Показываем как обычную кнопку
-        scheme: VKID.Scheme.DARK // Темная тема под твой дизайн
-      })
-        .on(VKID.WidgetEvents.ERROR, (err) => console.error("VK ID Error:", err))
-        .on(VKID.OneTapInternalEvents.LOGIN_SUCCESS, function (payload) {
-          const code = payload.code;
-          const deviceId = payload.device_id;
-
-          // Обмениваем код на токен (это делает SDK ВК)
-          VKID.Auth.exchangeCode(code, deviceId)
-            .then(async (data) => {
-              // Отправляем токен на наш бэкенд
-              const res = await fetch(`${API_URL}/auth/vk-oauth`, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  access_token: data.access_token,
-                  user_id: data.user_id
-                })
-              });
-              const resData = await res.json();
-
-              if (res.ok) {
-                authToken = resData.access_token;
-                localStorage.setItem("auth_token", authToken);
-                document.getElementById("loginModal").style.display = "none";
-                initServerSync();
-              } else {
-                alert("Ошибка входа: " + resData.detail);
-              }
-            })
-            .catch((err) => console.error("VK ID Exchange Error:", err));
+      // Инициализируем VK ID One Tap
+      if (window.VKIDSDK) {
+        const VKID = window.VKIDSDK;
+        VKID.Config.init({
+          app: 54956873, // ID от VK ID
+          redirectUrl: 'https://raspisanie-drop-web-main.vercel.app/',
+          responseMode: VKID.ConfigResponseMode.Callback,
+          source: VKID.ConfigSource.LOWCODE,
+          scope: 'vkid.personal_info',
         });
-    }
 
-    // Загружаем виджет Telegram (оставляем как было)
-    if (!window.TelegramLoginWidget) {
-      const script = document.createElement('script');
-      script.src = "https://telegram.org/js/telegram-widget.js?22";
-      script.async = true;
-      script.setAttribute('data-telegram-login', 'RaspisanieD_bot');
-      script.setAttribute('data-size', 'large');
-      script.setAttribute('data-radius', '14');
-      script.setAttribute('data-onauth', 'onTelegramAuth(user)');
-      script.setAttribute('data-request-access', 'write');
-      document.getElementById("tg-login-container").appendChild(script);
+        document.getElementById("vk-id-container").innerHTML = ""; // Очистка
+
+        const oneTap = new VKID.OneTap();
+        oneTap.render({
+          container: document.getElementById("vk-id-container"),
+          showAlternativeLogin: true,
+          scheme: VKID.Scheme.DARK
+        })
+          .on(VKID.WidgetEvents.ERROR, (err) => console.error("VK ID Error:", err))
+          .on(VKID.OneTapInternalEvents.LOGIN_SUCCESS, function (payload) {
+            const code = payload.code;
+            const deviceId = payload.device_id;
+
+            VKID.Auth.exchangeCode(code, deviceId)
+              .then(async (data) => {
+                const res = await fetch(`${API_URL}/auth/vk-oauth`, {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ access_token: data.access_token, user_id: data.user_id })
+                });
+                const resData = await res.json();
+                if (res.ok) {
+                  authToken = resData.access_token;
+                  localStorage.setItem("auth_token", authToken);
+                  document.getElementById("loginModal").style.display = "none";
+                  initServerSync();
+                } else {
+                  alert("Ошибка входа: " + resData.detail);
+                }
+              })
+              .catch((err) => console.error("VK ID Exchange Error:", err));
+          });
+      }
+
+      // Загружаем Telegram
+      if (!window.TelegramLoginWidget) {
+        const script = document.createElement('script');
+        script.src = "https://telegram.org/js/telegram-widget.js?22";
+        script.async = true;
+        script.setAttribute('data-telegram-login', 'RaspisanieD_bot');
+        script.setAttribute('data-size', 'large');
+        script.setAttribute('data-radius', '14');
+        script.setAttribute('data-onauth', 'onTelegramAuth(user)');
+        script.setAttribute('data-request-access', 'write');
+        document.getElementById("tg-login-container").appendChild(script);
+      }
     }
+    return; // Ждем, пока пользователь нажмет кнопку входа
   }
 
-  // Загружаем Telegram (оставляем как было)
-  if (!window.TelegramLoginWidget) {
-    const script = document.createElement('script');
-    script.src = "https://telegram.org/js/telegram-widget.js?22";
-    script.async = true;
-    script.setAttribute('data-telegram-login', 'RaspisanieD_bot');
-    script.setAttribute('data-size', 'large');
-    script.setAttribute('data-radius', '14');
-    script.setAttribute('data-onauth', 'onTelegramAuth(user)');
-    script.setAttribute('data-request-access', 'write');
-    document.getElementById("tg-login-container").appendChild(script);
+  // 3. Если токен УЖЕ ЕСТЬ — загружаем данные с сервера
+  try {
+    const stateRes = await apiFetch("/users/me/state");
+    if (stateRes.status === 404 || stateRes.status === 401) {
+      localStorage.removeItem("auth_token");
+      authToken = null;
+      return initServerSync();
+    }
+    if (stateRes.ok) {
+      const state = await stateRes.json();
+      st.name = state.name;
+      coins = state.coins;
+      Object.assign(tele, state.tele);
+      rounds = state.rounds;
+      collectionDropped = state.collectionDropped;
+      st.group = state.group;
+      inv = state.inventory;
+
+      save();
+      renderCases();
+      renderTele();
+      renderProfile();
+      document.getElementById("loginModal").style.display = "none"; // Прячем окно
+      console.log("✅ Прогресс успешно загружен с сервера!");
+    }
+  } catch (err) {
+    console.error("❌ Не удалось подключиться к серверу.", err);
   }
 }
 
-// 2. Загружаем данные (если токен уже есть)
-try {
-  const stateRes = await apiFetch("/users/me/state");
-
-  if (stateRes.status === 404 || stateRes.status === 401) {
-    localStorage.removeItem("auth_token");
-    authToken = null;
-    return initServerSync(); // Если токен протух, запускаем заново
-  }
-
-  if (stateRes.ok) {
-    const state = await stateRes.json();
-    st.name = state.name;
-    coins = state.coins;
-    Object.assign(tele, state.tele);
-    rounds = state.rounds;
-    collectionDropped = state.collectionDropped;
-    st.group = state.group;
-    inv = state.inventory;
-
-    save();
-    renderCases();
-    renderTele();
-    renderProfile();
-    document.getElementById("loginModal").style.display = "none"; // Скрываем окно входа
-    console.log("✅ Прогресс успешно загружен с сервера!");
-  }
-} catch (err) {
-  console.error("❌ Не удалось подключиться к серверу.", err);
-}
-
-// Запускаем синхронизацию при старте
-initServerSync().then(() => {
-  Object.keys(rounds).forEach(k => {
-    const r = rounds[k];
-    if (!k.includes(":") || !r.rar || !Array.isArray(r.list) || !r.list.every(g => GROUPS.includes(g))) delete rounds[k];
-  });
-  if (st.group) activeDept = deptForGroup(st.group).id;
-  renderCases();
-  showTab("home");
-  openPicker();
-  loadSchedules().then(() => { renderCases(); save(); }).catch(err => console.warn("Не удалось загрузить часть расписаний", err));
+// === ЗАПУСК ИГРЫ ===
+Object.keys(rounds).forEach(k => {
+  const r = rounds[k];
+  if (!k.includes(":") || !r.rar || !Array.isArray(r.list) || !r.list.every(g => GROUPS.includes(g))) delete rounds[k];
 });
+if (st.group) activeDept = deptForGroup(st.group).id;
+renderCases();
+showTab("home");
+openPicker();
+loadSchedules().then(() => { renderCases(); save(); }).catch(err => console.warn("Не удалось загрузить часть расписаний", err));
+
+// Запускаем инициализацию
+initServerSync();
 /* ================= COLLECTION OPENING (stage + result) ================= */
 function showCollectionOpening(id) {
   const c = COLLECTION_CASES.find(x => x.id === id); if (!c) return;
