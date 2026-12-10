@@ -1668,13 +1668,11 @@ async function loginWithVK() {
     await vkBridge.send('VKWebAppInit');
     const launchParams = await vkBridge.send('VKWebAppGetLaunchParams');
 
-    // Превращаем объект от ВК в строку (URLSearchParams)
-    const rawString = new URLSearchParams(launchParams).toString();
-
+    // Отправляем объект как есть
     const res = await fetch(`${API_URL}/auth/vk`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" }, // Обычный JSON
-      body: JSON.stringify({ raw_params: rawString }) // Передаем строку в теле
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ params: launchParams })
     });
 
     const data = await res.json();

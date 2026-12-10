@@ -97,35 +97,42 @@ class SaveStateSchema(BaseModel):
 
 # --- ЭНДПОИНТЫ АВТОРИЗАЦИИ ---
 
+import hmac
+import hashlib
+
 @app.post("/api/auth/vk")
 async def auth_vk(request: Request, db: Session = Depends(get_db)):
-    if not vk_authenticator:
-        raise HTTPException(status_code=500, detail="VK Auth не настроен на сервере")
-    
-    try:
-        body = await request.json()
-        raw_params = body.get("raw_params")
-    except:
-        raise HTTPException(status_code=400, detail="Не удалось прочитать JSON")
+    vk_secret = os.getenv("VK_SECRET_TOKEN")
+    if not vk_secret:
+        raise HTTPException(status_code=500, detail="VK_SECRET_TOKEN не настроен на сервере")
         
-    if not raw_params:
+    body = await request.json()
+    params = body.get("params")
+    
+    if not params:
         raise HTTPException(status_code=400, detail="Нет данных от VK")
         
-    # Убираем знак вопроса в начале, если он есть (часто прилетает от VK Bridge)
-    if raw_params.startswith('?'):
-        raw_params = raw_params[1:]
+    # Извлекаем подпись и удаляем её из словаря
+    received_sign = params.pop("sign", None)
+    if not received_sign:
+        raise HTTPException(status_code=400, detail="Нет подписи VK")
         
-    try:
-        # Передаем строку в библиотеку для проверки подписи
-        launch_params = vk_authenticator.get_verified_launch_params(raw_params)
-    except Exception as e:
-        print(f"❌ VK AUTH ERROR: {e}") # Если упадет, мы увидим причину в логах Render
-        raise HTTPException(status_code=401, detail=f"Ошибка подписи: {str(e)}")
+    # Сортируем оставшиеся ключи
+    sorted_keys = sorted(params.keys())
+    
+    # Собираем строку вида vk_app_id=123&vk_user_id=456
+    query_string = "&".join(f"{k}={params[k]}" for k in sorted_keys)
+    
+    # Считаем HMAC-SHA256
+    secret_key_bytes = vk_secret.encode('utf-8')
+    computed_sign = hmac.new(secret_key_bytes, query_string.encode('utf-8'), hashlib.sha256).hexdigest()
+    
+    # Сравниваем подписи
+    if computed_sign != received_sign:
+        print(f"❌ VK SIGN MISMATCH! Computed: {computed_sign}, Received: {received_sign}")
+        raise HTTPException(status_code=401, detail="Неверная подпись VK")
         
-    if not launch_params:
-        raise HTTPException(status_code=401, detail="Неверные параметры VK")
-        
-    vk_id = str(launch_params.vk_user_id)
+    vk_id = str(params.get("vk_user_id"))
     
     # Ищем или создаем пользователя
     user = db.query(models.User).filter(models.User.vk_id == vk_id).first()

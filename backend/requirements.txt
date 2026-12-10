@@ -5,4 +5,3 @@ psycopg[binary]
 python-dotenv
 python-jose[cryptography]
 pydantic
-vk-mini-app-auth
