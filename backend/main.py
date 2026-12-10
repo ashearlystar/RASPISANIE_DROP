@@ -267,17 +267,17 @@ async def auth_telegram_oidc(request: Request, db: Session = Depends(get_db)):
     async with httpx.AsyncClient() as client:
         token_resp = await client.post(
             "https://oauth.telegram.org/token",
+            auth=(client_id, client_secret),  # <-- ДОБАВЛЕНА BASIC AUTH
             data={
                 "grant_type": "authorization_code",
                 "code": code,
                 "client_id": client_id,
-                "client_secret": client_secret,
+                # client_secret больше не нужен в теле, но можно оставить — Telegram его проигнорирует
                 "redirect_uri": redirect_uri
             }
         )
         token_data = token_resp.json()
-
-    print(f"🔴 ОТВЕТ ОТ TELEGRAM: {token_data}") 
+        print(f"🔴 Ответ от Telegram: {token_data}")  # чтобы видеть точную ошибку, если что
         
     if "id_token" not in token_data:
         raise HTTPException(status_code=401, detail="Ошибка обмена кода Telegram")
