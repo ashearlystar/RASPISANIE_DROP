@@ -1202,6 +1202,27 @@ async function initServerSync() {
     }
   }
 
+    // Проверка на возврат от Telegram OIDC
+  const tgCode = urlParams.get('code');
+  if (tgCode && !authToken) {
+    try {
+      const redirectUri = window.location.origin + "/";
+      const res = await fetch(`${API_URL}/auth/telegram-oidc`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code: tgCode, redirect_uri: redirectUri })
+      });
+      const data = await res.json();
+      if (res.ok) {
+        authToken = data.access_token;
+        localStorage.setItem("auth_token", authToken);
+        window.history.replaceState({}, document.title, window.location.pathname);
+      }
+    } catch (e) {
+      console.error("TG OIDC callback error:", e);
+    }
+  }
+
   // 2. Если токена нет — показываем экран входа
   if (!authToken) {
     document.getElementById("loginModal").style.display = "grid";
@@ -1244,77 +1265,78 @@ async function initServerSync() {
           showAlternativeLogin: true,
           scheme: 'dark'
         })
-        .on(VKID.WidgetEvents.ERROR, (err) => console.error("VK ID Error:", err))
-        .on(VKID.OneTapInternalEvents.LOGIN_SUCCESS, function (payload) {
+          .on(VKID.WidgetEvents.ERROR, (err) => console.error("VK ID Error:", err))
+          .on(VKID.OneTapInternalEvents.LOGIN_SUCCESS, function (payload) {
 
-        const code = payload.code;
-        const deviceId = payload.device_id;
+            const code = payload.code;
+            const deviceId = payload.device_id;
 
-        VKID.Auth.exchangeCode(code, deviceId)
-          .then(async (data) => {
-            const res = await fetch(`${API_URL}/auth/vk-oauth`, {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ access_token: data.access_token, user_id: data.user_id })
-            });
-            const resData = await res.json();
-            if (res.ok) {
-              authToken = resData.access_token;
-              localStorage.setItem("auth_token", authToken);
-              document.getElementById("loginModal").style.display = "none";
-              initServerSync();
-            } else {
-              alert("Ошибка входа: " + resData.detail);
-            }
-          })
-          .catch((err) => console.error("VK ID Exchange Error:", err));
-      });
+            VKID.Auth.exchangeCode(code, deviceId)
+              .then(async (data) => {
+                const res = await fetch(`${API_URL}/auth/vk-oauth`, {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ access_token: data.access_token, user_id: data.user_id })
+                });
+                const resData = await res.json();
+                if (res.ok) {
+                  authToken = resData.access_token;
+                  localStorage.setItem("auth_token", authToken);
+                  document.getElementById("loginModal").style.display = "none";
+                  initServerSync();
+                } else {
+                  alert("Ошибка входа: " + resData.detail);
+                }
+              })
+              .catch((err) => console.error("VK ID Exchange Error:", err));
+          });
+      }
+
+      // === TELEGRAM OIDC ===
+      const tgContainer = document.getElementById("tg-login-container");
+      if (tgContainer) {
+        // Создаём кнопку вручную (стилизуй под свой дизайн)
+        tgContainer.innerHTML = `
+          <a href="https://oauth.telegram.org/auth?client_id=${TELEGRAM_CLIENT_ID}&redirect_uri=${encodeURIComponent(window.location.origin + '/')}&response_type=code&scope=openid profile" 
+             class="btn glass" 
+             style="background: #2AABEE; color: white; text-decoration: none; display: flex; align-items: center; justify-content: center; gap: 10px; padding: 0 20px; height: 48px; border-radius: 12px; font-weight: 700;">
+            <img src="https://telegram.org/img/t_logo.png" style="width: 24px; height: 24px;" alt="TG">
+            Войти через Telegram
+          </a>
+        `;
+      }
     }
+    return; // Ждем, пока пользователь нажмет кнопку входа
+  }
 
-    // Загружаем Telegram
-    if (!window.TelegramLoginWidget) {
-      const script = document.createElement('script');
-      script.src = "https://telegram.org/js/telegram-widget.js?22";
-      script.async = true;
-      script.setAttribute('data-telegram-login', 'RaspisanieD_bot');
-      script.setAttribute('data-size', 'large');
-      script.setAttribute('data-radius', '14');
-      script.setAttribute('data-onauth', 'onTelegramAuth(user)');
-      script.setAttribute('data-request-access', 'write');
-      document.getElementById("tg-login-container").appendChild(script);
+  // 3. Если токен УЖЕ ЕСТЬ — загружаем данные с сервера
+  try {
+    const stateRes = await apiFetch("/users/me/state");
+    if (stateRes.status === 404 || stateRes.status === 401) {
+      localStorage.removeItem("auth_token");
+      authToken = null;
+      return initServerSync();
     }
-  }
-  return; // Ждем, пока пользователь нажмет кнопку входа
-}
+    if (stateRes.ok) {
+      const state = await stateRes.json();
+      st.name = state.name;
+      coins = state.coins;
+      Object.assign(tele, state.tele);
+      rounds = state.rounds;
+      collectionDropped = state.collectionDropped;
+      st.group = state.group;
+      inv = state.inventory;
 
-// 3. Если токен УЖЕ ЕСТЬ — загружаем данные с сервера
-try {
-  const stateRes = await apiFetch("/users/me/state");
-  if (stateRes.status === 404 || stateRes.status === 401) {
-    localStorage.removeItem("auth_token");
-    authToken = null;
-    return initServerSync();
+      save();
+      renderCases();
+      renderTele();
+      renderProfile();
+      document.getElementById("loginModal").style.display = "none"; // Прячем окно
+      console.log("✅ Прогресс успешно загружен с сервера!");
+    }
+  } catch (err) {
+    console.error("❌ Не удалось подключиться к серверу.", err);
   }
-  if (stateRes.ok) {
-    const state = await stateRes.json();
-    st.name = state.name;
-    coins = state.coins;
-    Object.assign(tele, state.tele);
-    rounds = state.rounds;
-    collectionDropped = state.collectionDropped;
-    st.group = state.group;
-    inv = state.inventory;
-
-    save();
-    renderCases();
-    renderTele();
-    renderProfile();
-    document.getElementById("loginModal").style.display = "none"; // Прячем окно
-    console.log("✅ Прогресс успешно загружен с сервера!");
-  }
-} catch (err) {
-  console.error("❌ Не удалось подключиться к серверу.", err);
-}
 }
 
 // === ЗАПУСК ИГРЫ ===

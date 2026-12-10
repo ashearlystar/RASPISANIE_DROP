@@ -247,3 +247,71 @@ def reset_database(db: Session = Depends(get_db)):
     db.query(models.User).delete()
     db.commit()
     return {"status": "success", "message": "База данных полностью очищена! Все пользователи удалены."}
+
+from jose import jwt
+import httpx
+
+@app.post("/api/auth/telegram-oidc")
+async def auth_telegram_oidc(request: Request, db: Session = Depends(get_db)):
+    body = await request.json()
+    code = body.get("code")
+    redirect_uri = body.get("redirect_uri")
+    
+    if not code or not redirect_uri:
+        raise HTTPException(status_code=400, detail="Missing code or redirect_uri")
+        
+    client_id = os.getenv("TELEGRAM_CLIENT_ID")
+    client_secret = os.getenv("TELEGRAM_CLIENT_SECRET")
+    
+    # 1. Обмениваем код на ID Token
+    async with httpx.AsyncClient() as client:
+        token_resp = await client.post(
+            "https://oauth.telegram.org/token",
+            data={
+                "grant_type": "authorization_code",
+                "code": code,
+                "client_id": client_id,
+                "client_secret": client_secret,
+                "redirect_uri": redirect_uri
+            }
+        )
+        token_data = token_resp.json()
+        
+    if "id_token" not in token_data:
+        raise HTTPException(status_code=401, detail="Ошибка обмена кода Telegram")
+        
+    # 2. Валидируем ID Token (JWT) по публичным ключам Telegram
+    # В реальном проекте ключи кэшируются, для простоты берём каждый раз
+    async with httpx.AsyncClient() as client:
+        jwks_resp = await client.get("https://oauth.telegram.org/.well-known/jwks.json")
+        jwks = jwks_resp.json()
+        
+    try:
+        payload = jwt.decode(
+            token_data["id_token"],
+            jwks,
+            algorithms=["RS256"],
+            audience=client_id,
+            issuer="https://oauth.telegram.org"
+        )
+    except Exception as e:
+        print(f"❌ Telegram JWT Error: {e}")
+        raise HTTPException(status_code=401, detail="Неверный ID Token Telegram")
+        
+    tg_id = str(payload.get("sub"))
+    name = payload.get("name", f"TG_{tg_id}")
+    
+    # 3. Создаём/обновляем пользователя (аналогично VK)
+    user = db.query(models.User).filter(models.User.telegram_id == tg_id).first()
+    if not user:
+        user = models.User(telegram_id=tg_id, name=name)
+        db.add(user)
+        db.commit()
+        db.refresh(user)
+    else:
+        if user.name.startswith("TG_") or user.name.startswith("VK_"):
+            user.name = name
+            db.commit()
+            
+    token = create_access_token({"user_id": user.id})
+    return {"access_token": token, "token_type": "bearer"}
