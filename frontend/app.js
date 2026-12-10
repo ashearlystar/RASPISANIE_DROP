@@ -1,6 +1,7 @@
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 
 const API_URL = "https://raspisanie-drop.onrender.com/api";
+const TELEGRAM_CLIENT_ID = "9202983697";
 let currentUserId = null;
 let authToken = localStorage.getItem("auth_token") || null;
 
@@ -1180,46 +1181,53 @@ $("#name").oninput = e => { st.name = e.target.value; store.set("name", st.name)
 /* ================= START ================= */
 
 async function initServerSync() {
-  // 1. Проверяем, вернулись ли мы из VK OAuth
+  // 1. Проверяем, вернулись ли мы из OAuth (VK или Telegram)
   const urlParams = new URLSearchParams(window.location.search);
-  const vkCode = urlParams.get('code');
-  if (vkCode && !authToken) {
-    try {
-      const redirectUri = window.location.origin + "/";
-      const res = await fetch(`${API_URL}/auth/vk-oauth`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code: vkCode, redirect_uri: redirectUri })
-      });
-      const data = await res.json();
-      if (res.ok) {
-        authToken = data.access_token;
-        localStorage.setItem("auth_token", authToken);
-        window.history.replaceState({}, document.title, window.location.pathname);
-      }
-    } catch (e) {
-      console.error("VK OAuth callback error:", e);
-    }
-  }
+  const code = urlParams.get('code');
+  const state = urlParams.get('state');
 
-    // Проверка на возврат от Telegram OIDC
-  const tgCode = urlParams.get('code');
-  if (tgCode && !authToken) {
-    try {
-      const redirectUri = window.location.origin + "/";
-      const res = await fetch(`${API_URL}/auth/telegram-oidc`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code: tgCode, redirect_uri: redirectUri })
-      });
-      const data = await res.json();
-      if (res.ok) {
-        authToken = data.access_token;
-        localStorage.setItem("auth_token", authToken);
-        window.history.replaceState({}, document.title, window.location.pathname);
+  if (code && !authToken) {
+    // Если state === 'tg', значит это возврат от Telegram
+    if (state === 'tg') {
+      try {
+        const redirectUri = window.location.origin + "/";
+        const res = await fetch(`${API_URL}/auth/telegram-oidc`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ code: code, redirect_uri: redirectUri })
+        });
+        const data = await res.json();
+        if (res.ok) {
+          authToken = data.access_token;
+          localStorage.setItem("auth_token", authToken);
+          window.history.replaceState({}, document.title, window.location.pathname);
+        } else {
+          console.error("TG OIDC error:", data.detail);
+        }
+      } catch (e) {
+        console.error("TG OIDC callback error:", e);
       }
-    } catch (e) {
-      console.error("TG OIDC callback error:", e);
+    } 
+    // Иначе это возврат от VK ID (у VK нет state="tg")
+    else {
+      try {
+        const redirectUri = window.location.origin + "/";
+        const res = await fetch(`${API_URL}/auth/vk-oauth`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ code: code, redirect_uri: redirectUri })
+        });
+        const data = await res.json();
+        if (res.ok) {
+          authToken = data.access_token;
+          localStorage.setItem("auth_token", authToken);
+          window.history.replaceState({}, document.title, window.location.pathname);
+        } else {
+          console.error("VK OAuth error:", data.detail);
+        }
+      } catch (e) {
+        console.error("VK OAuth callback error:", e);
+      }
     }
   }
 
@@ -1297,9 +1305,9 @@ async function initServerSync() {
       if (tgContainer) {
         // Создаём кнопку вручную (стилизуй под свой дизайн)
         tgContainer.innerHTML = `
-          <a href="https://oauth.telegram.org/auth?client_id=${TELEGRAM_CLIENT_ID}&redirect_uri=${encodeURIComponent(window.location.origin + '/')}&response_type=code&scope=openid profile" 
-             class="btn glass" 
-             style="background: #2AABEE; color: white; text-decoration: none; display: flex; align-items: center; justify-content: center; gap: 10px; padding: 0 20px; height: 48px; border-radius: 12px; font-weight: 700;">
+          <a href="https://oauth.telegram.org/auth?client_id=${TELEGRAM_CLIENT_ID}&redirect_uri=${encodeURIComponent(window.location.origin + '/')}&response_type=code&scope=openid profile&state=tg" 
+            class="btn glass" 
+            style="background: #2AABEE; color: white; text-decoration: none; display: flex; align-items: center; justify-content: center; gap: 10px; padding: 0 20px; height: 48px; border-radius: 12px; font-weight: 700;">
             <img src="https://telegram.org/img/t_logo.png" style="width: 24px; height: 24px;" alt="TG">
             Войти через Telegram
           </a>
