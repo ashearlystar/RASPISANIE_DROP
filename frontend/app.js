@@ -1187,6 +1187,9 @@ async function initServerSync() {
   const state = urlParams.get('state');
 
   if (code && !authToken) {
+    // МГНОВЕННО УБИРАЕМ КОД ИЗ URL, ЧТОБЫ НЕ ОТПРАВЛЯТЬ ЕГО ПОВТОРНО
+    window.history.replaceState({}, document.title, window.location.pathname);
+
     // Если state === 'tg', значит это возврат от Telegram
     if (state === 'tg') {
       try {
