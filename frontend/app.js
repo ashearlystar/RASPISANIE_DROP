@@ -324,6 +324,7 @@ async function loadSchedules() {
   console.log("📋 SCH['609-31'] есть?", !!SCH['609-31']);
 }
 function slotsOf(g, d) {
+  console.log(`slotsOf(${g}, ${d}) → SCH[g] = ${!!SCH[g]}`);
   const raw = SCH[g]?.days?.[DAYS[d][0]];
   if (!Array.isArray(raw)) return null;
   const m = new Map();
