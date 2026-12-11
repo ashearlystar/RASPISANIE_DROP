@@ -5664,3 +5664,21 @@ body.has-group.result-active .info-btn {
     justify-content: center;
     min-height: 36px;
 }
+
+#profile #vkRemindersBtn {
+    flex-shrink: 0 !important;
+    min-height: 42px !important;
+    padding: 10px 22px !important;
+    align-self: center !important;
+    width: auto !important;
+    min-width: 180px !important;
+    margin: 4px auto 0 !important;
+    font-size: 12px !important;
+    text-decoration: none !important;
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(110deg, rgba(7, 119, 255, 0.2), rgba(7, 119, 255, 0.1)) !important;
+    border-color: rgba(7, 119, 255, 0.4) !important;
+    color: #b6d4ff !important;
+}

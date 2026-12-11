@@ -1293,6 +1293,20 @@ function renderProfile() {
     });
   }
 
+    // НОВЫЙ БЛОК: показываем кнопку напоминаний ВК
+  const vkRemindersBtn = $("#vkRemindersBtn");
+  if (vkRemindersBtn) {
+    const authMethod = localStorage.getItem("auth_method") || "guest";
+    if (authMethod === "vk") {
+      vkRemindersBtn.style.display = "inline-flex";
+      // Ссылка на твое сообщество ВК. Замени 'club123456789' на ID своего сообщества.
+      // Например, если сообщество 'vk.com/my_raspisanie_drop', то ID будет 'my_raspisanie_drop'.
+      vkRemindersBtn.href = "https://vk.com/club123456789"; 
+    } else {
+      vkRemindersBtn.style.display = "none";
+    }
+  }
+
   // Смена текста кнопки (теперь она выполняется ВСЕГДА)
   const logoutBtn = $("#logoutBtn");
   if (logoutBtn) {

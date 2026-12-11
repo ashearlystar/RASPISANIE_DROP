@@ -2,6 +2,9 @@ import os
 import base64
 from datetime import datetime, timedelta
 from typing import List, Optional, Dict, Any
+import vk_api
+from vk_api.longpoll import VkLongPoll, VkEventType
+import random
 
 from fastapi import FastAPI, Depends, HTTPException, status, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -55,6 +58,20 @@ async def get_current_user_id(credentials: HTTPAuthorizationCredentials = Depend
     except JWTError:
         raise HTTPException(status_code=401, detail="Неверный токен")
     return user_id
+
+def send_vk_message(vk_session, user_id, message):
+    """Отправляет сообщение пользователю ВКонтакте."""
+    try:
+        vk = vk_session.get_api()
+        vk.messages.send(
+            user_id=user_id,
+            message=message,
+            random_id=random.randint(1, 2**31 - 1)
+        )
+        return True
+    except Exception as e:
+        print(f"❌ VK error for {user_id}: {e}")
+        return False
 
 # --- СХЕМЫ ДАННЫХ ---
 class ItemSchema(BaseModel):
@@ -317,45 +334,69 @@ CRON_SECRET = os.getenv("CRON_SECRET", "")
 async def telifon_reminder_cron(secret: str = "", db: Session = Depends(get_db)):
     if CRON_SECRET and secret != CRON_SECRET:
         raise HTTPException(status_code=403, detail="Forbidden")
-    
+
     bot_token = os.getenv("TELEGRAM_BOT_TOKEN")
-    if not bot_token:
-        return {"status": "skip", "reason": "TELEGRAM_BOT_TOKEN не настроен"}
-    
+    vk_token = os.getenv("VK_COMMUNITY_TOKEN") # <-- Новый токен
+    vk_group_id = os.getenv("VK_GROUP_ID")
+
+    if not bot_token and not vk_token:
+        return {"status": "skip", "reason": "No tokens configured"}
+
     today = date.today().isoformat()
-    users = db.query(models.User).filter(models.User.telegram_id.isnot(None)).all()
-    
-    sent = 0
+    users = db.query(models.User).all() # Берем всех пользователей
+
+    sent_tg = 0
+    sent_vk = 0
     errors = 0
-    
-    async with httpx.AsyncClient(timeout=10) as client:
-        for user in users:
-            telifon = user.telifon_state or {}
-            if telifon.get("last_fed", "") == today:
-                continue  # Уже покормлен сегодня
-            
-            try:
-                r = await client.post(
-                    f"https://api.telegram.org/bot{bot_token}/sendMessage",
-                    json={
-                        "chat_id": int(user.telegram_id),
-                        "text": (
-                            f"🍔 <b>{user.name}</b>, твой телифон голоден!\n\n"
-                            f"Покорми его полным расписанием, пока он не умер.\n\n"
-                            f"👉 <a href='https://raspisanie-drop-web-main.vercel.app/'>Открыть игру</a>"
-                        ),
-                        "parse_mode": "HTML",
-                        "disable_web_page_preview": True
-                    }
-                )
-                if r.status_code == 200 and r.json().get("ok"):
-                    sent += 1
-                else:
+
+    # --- Инициализация VK API ---
+    vk_session = None
+    if vk_token:
+        try:
+            vk_session = vk_api.VkApi(token=vk_token)
+            print("✅ VK API session initialized")
+        except Exception as e:
+            print(f"⚠️ Failed to init VK API: {e}")
+
+    # --- Отправка в Telegram ---
+    if bot_token:
+        async with httpx.AsyncClient(timeout=10) as client:
+            for user in users:
+                if not user.telegram_id: continue
+                telifon = user.telifon_state or {}
+                if telifon.get("last_fed", "") == today: continue
+
+                try:
+                    r = await client.post(
+                        f"https://api.telegram.org/bot{bot_token}/sendMessage",
+                        json={
+                            "chat_id": int(user.telegram_id),
+                            "text": f"🍔 <b>{user.name}</b>, твой телифон голоден!\n\nПокорми его полным расписанием, пока он не умер.\n\n👉 <a href='https://raspisanie-drop-web-main.vercel.app/'>Открыть игру</a>",
+                            "parse_mode": "HTML",
+                            "disable_web_page_preview": True
+                        }
+                    )
+                    if r.status_code == 200 and r.json().get("ok"):
+                        sent_tg += 1
+                    else:
+                        errors += 1
+                        print(f"TG error for {user.telegram_id}: {r.text}")
+                except Exception as e:
                     errors += 1
-                    print(f"TG error for {user.telegram_id}: {r.text}")
-            except Exception as e:
+                    print(f"TG exception for {user.telegram_id}: {e}")
+
+    # --- Отправка в VK ---
+    if vk_session:
+        for user in users:
+            if not user.vk_id: continue # Отправляем только тем, у кого есть vk_id
+            telifon = user.telifon_state or {}
+            if telifon.get("last_fed", "") == today: continue
+
+            message = f"🍔 {user.name}, твой телифон голоден!\n\nПокорми его полным расписанием, пока он не умер.\n\n👉 https://raspisanie-drop-web-main.vercel.app/"
+            if send_vk_message(vk_session, int(user.vk_id), message):
+                sent_vk += 1
+            else:
                 errors += 1
-                print(f"Exception for {user.telegram_id}: {e}")
-    
-    print(f"🍔 Напоминания: отправлено {sent}, ошибок {errors}, всего {len(users)}")
-    return {"status": "ok", "sent": sent, "errors": errors, "total": len(users)}
+
+    print(f"🍔 Напоминания: TG={sent_tg}, VK={sent_vk}, errors={errors}, total={len(users)}")
+    return {"status": "ok", "sent_tg": sent_tg, "sent_vk": sent_vk, "errors": errors, "total": len(users)}
