@@ -400,3 +400,82 @@ async def telifon_reminder_cron(secret: str = "", db: Session = Depends(get_db))
 
     print(f"🍔 Напоминания: TG={sent_tg}, VK={sent_vk}, errors={errors}, total={len(users)}")
     return {"status": "ok", "sent_tg": sent_tg, "sent_vk": sent_vk, "errors": errors, "total": len(users)}
+
+@app.get("/api/cron/schedule-reminder")
+async def schedule_reminder_cron(secret: str = "", db: Session = Depends(get_db)):
+    if CRON_SECRET and secret != CRON_SECRET:
+        raise HTTPException(status_code=403, detail="Forbidden")
+
+    bot_token = os.getenv("TELEGRAM_BOT_TOKEN")
+    vk_token = os.getenv("VK_COMMUNITY_TOKEN")
+    vk_group_id = os.getenv("VK_GROUP_ID")
+
+    if not bot_token and not vk_token:
+        return {"status": "skip", "reason": "No tokens configured"}
+
+    users = db.query(models.User).all()
+    
+    # Инициализация VK
+    vk_session = None
+    if vk_token:
+        try:
+            vk_session = vk_api.VkApi(token=vk_token)
+        except Exception as e:
+            print(f"⚠️ Failed to init VK API: {e}")
+
+    sent_tg = 0
+    sent_vk = 0
+    total_need_reminder = 0
+
+    for user in users:
+        # Пропускаем, если группа не выбрана
+        if not user.group_name:
+            continue
+            
+        # Ищем в инвентаре ПОЛНОЕ расписание (part=3) для ЕГО группы
+        has_full_schedule = db.query(models.InventoryItem).filter(
+            models.InventoryItem.user_id == user.id,
+            models.InventoryItem.group_name == user.group_name,
+            models.InventoryItem.part == 3
+        ).first()
+
+        # Если полное расписание есть, то напоминание не нужно
+        if has_full_schedule:
+            continue
+
+        total_need_reminder += 1
+        message = f"📅 {user.name}, ты еще не собрал полное расписание для группы {user.group_name}!\n\nЗайди в игру, чтобы выбить его в кейсах.\n\n👉 https://raspisanie-drop-web-main.vercel.app/"
+        message_html = f"📅 <b>{user.name}</b>, ты еще не собрал полное расписание для группы <b>{user.group_name}</b>!\n\nЗайди в игру, чтобы выбить его в кейсах.\n\n👉 <a href='https://raspisanie-drop-web-main.vercel.app/'>Открыть игру</a>"
+
+        # Отправка в Telegram
+        if bot_token and user.telegram_id:
+            try:
+                async with httpx.AsyncClient(timeout=10) as client:
+                    r = await client.post(
+                        f"https://api.telegram.org/bot{bot_token}/sendMessage",
+                        json={
+                            "chat_id": int(user.telegram_id),
+                            "text": message_html,
+                            "parse_mode": "HTML",
+                            "disable_web_page_preview": True
+                        }
+                    )
+                    if r.status_code == 200 and r.json().get("ok"):
+                        sent_tg += 1
+            except Exception as e:
+                print(f"TG exception for {user.telegram_id}: {e}")
+
+        # Отправка в VK
+        if vk_session and user.vk_id:
+            try:
+                vk_session.get_api().messages.send(
+                    user_id=int(user.vk_id),
+                    message=message,
+                    random_id=random.randint(1, 2**31 - 1)
+                )
+                sent_vk += 1
+            except Exception as e:
+                pass # Игнорируем ошибку 901 (нет разрешения)
+
+    print(f"📅 Напоминания о расписании: TG={sent_tg}, VK={sent_vk}, нужно напомнить={total_need_reminder}")
+    return {"status": "ok", "sent_tg": sent_tg, "sent_vk": sent_vk, "needed": total_need_reminder}
