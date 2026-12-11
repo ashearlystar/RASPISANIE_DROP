@@ -1293,15 +1293,23 @@ function renderProfile() {
     });
   }
 
-    // НОВЫЙ БЛОК: показываем кнопку напоминаний ВК
+  const tgRemindersBtn = $("#tgRemindersBtn");
+  if (tgRemindersBtn) {
+    const authMethod = localStorage.getItem("auth_method") || "guest";
+    if (authMethod === "telegram") {
+      tgRemindersBtn.style.display = "inline-flex";
+      tgRemindersBtn.href = "https://t.me/RaspisanieD_bot";
+    } else {
+      tgRemindersBtn.style.display = "none";
+    }
+  }
+
   const vkRemindersBtn = $("#vkRemindersBtn");
   if (vkRemindersBtn) {
     const authMethod = localStorage.getItem("auth_method") || "guest";
     if (authMethod === "vk") {
       vkRemindersBtn.style.display = "inline-flex";
-      // Ссылка на твое сообщество ВК. Замени 'club123456789' на ID своего сообщества.
-      // Например, если сообщество 'vk.com/my_raspisanie_drop', то ID будет 'my_raspisanie_drop'.
-      vkRemindersBtn.href = "https://vk.com/club123456789"; 
+      vkRemindersBtn.href = "https://vk.com/raspisanie_drop"; 
     } else {
       vkRemindersBtn.style.display = "none";
     }
