@@ -6,3 +6,4 @@ python-dotenv
 python-jose[cryptography]
 pydantic
 httpx
+vk-api
