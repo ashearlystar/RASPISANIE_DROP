@@ -289,10 +289,8 @@ async def auth_telegram_oidc(request: Request, db: Session = Depends(get_db)):
         raise HTTPException(status_code=401, detail="Неверный ID Token Telegram")
         
     print(f"🔍 TG JWT PAYLOAD: {payload}")
-    tg_id = str(payload.get("sub"))
-    print(f"🔍 TG ID из sub: {tg_id}")
-    print(f"🔍 TG ID из user.id: {payload.get('user', {}).get('id', 'нет') if isinstance(payload.get('user'), dict) else 'нет'}")
-    name = payload.get("name", f"TG_{tg_id}")
+    tg_id = str(payload.get("id"))  # <--- БЕРЁМ НАСТОЯЩИЙ ID
+    print(f"🔍 TG ID: {tg_id}")
     
     # 3. Создаём/обновляем пользователя (аналогично VK)
     user = db.query(models.User).filter(models.User.telegram_id == tg_id).first()
