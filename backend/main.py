@@ -346,7 +346,7 @@ async def telifon_reminder_cron(secret: str = "", db: Session = Depends(get_db))
                         "disable_web_page_preview": True
                     }
                 )
-                if r.ok:
+                if r.status_code == 200 and r.json().get("ok"):
                     sent += 1
                 else:
                     errors += 1
