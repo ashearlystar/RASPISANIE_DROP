@@ -305,3 +305,55 @@ async def auth_telegram_oidc(request: Request, db: Session = Depends(get_db)):
             
     token = create_access_token({"user_id": user.id})
     return {"access_token": token, "token_type": "bearer"}
+
+from datetime import date
+
+# Секрет для защиты (чтобы никто не мог спамить пользователям)
+CRON_SECRET = os.getenv("CRON_SECRET", "")
+
+@app.get("/api/cron/telifon-reminder")
+async def telifon_reminder_cron(secret: str = "", db: Session = Depends(get_db)):
+    if CRON_SECRET and secret != CRON_SECRET:
+        raise HTTPException(status_code=403, detail="Forbidden")
+    
+    bot_token = os.getenv("TELEGRAM_BOT_TOKEN")
+    if not bot_token:
+        return {"status": "skip", "reason": "TELEGRAM_BOT_TOKEN не настроен"}
+    
+    today = date.today().isoformat()
+    users = db.query(models.User).filter(models.User.telegram_id.isnot(None)).all()
+    
+    sent = 0
+    errors = 0
+    
+    async with httpx.AsyncClient(timeout=10) as client:
+        for user in users:
+            telifon = user.telifon_state or {}
+            if telifon.get("last_fed", "") == today:
+                continue  # Уже покормлен сегодня
+            
+            try:
+                r = await client.post(
+                    f"https://api.telegram.org/bot{bot_token}/sendMessage",
+                    json={
+                        "chat_id": int(user.telegram_id),
+                        "text": (
+                            f"🍔 <b>{user.name}</b>, твой телифон голоден!\n\n"
+                            f"Покорми его полным расписанием, пока он не умер.\n\n"
+                            f"👉 <a href='https://raspisanie-drop-web-main.vercel.app/'>Открыть игру</a>"
+                        ),
+                        "parse_mode": "HTML",
+                        "disable_web_page_preview": True
+                    }
+                )
+                if r.ok:
+                    sent += 1
+                else:
+                    errors += 1
+                    print(f"TG error for {user.telegram_id}: {r.text}")
+            except Exception as e:
+                errors += 1
+                print(f"Exception for {user.telegram_id}: {e}")
+    
+    print(f"🍔 Напоминания: отправлено {sent}, ошибок {errors}, всего {len(users)}")
+    return {"status": "ok", "sent": sent, "errors": errors, "total": len(users)}
