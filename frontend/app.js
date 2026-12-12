@@ -1344,6 +1344,16 @@ function renderProfile() {
   // Смена текста кнопки (теперь она выполняется ВСЕГДА)
   const logoutBtn = $("#logoutBtn");
   if (logoutBtn) {
+      const isVKApp = window.location.href.includes('vk_app_id=') || 
+                  document.referrer.includes('vk.com') || 
+                  document.referrer.includes('vk.ru');
+    
+    if (isVKApp) {
+      logoutBtn.style.display = "none"; // Скрываем в ВК
+    } else {
+      logoutBtn.style.display = "block"; // Показываем на сайте
+    }
+    
     const isGuest = localStorage.getItem("is_guest") === "true";
     logoutBtn.textContent = isGuest ? "Войти в аккаунт" : "Выйти из аккаунта";
   }

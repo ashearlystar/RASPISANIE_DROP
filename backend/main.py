@@ -8,12 +8,39 @@ import vk_api
 from vk_api.longpoll import VkLongPoll, VkEventType
 import random
 
+DEATH_MESSAGES = [
+    "💀 Телифон этого не забудет.",
+    "💀 Твой телифон умер. Надеюсь, тебе стыдно.",
+    "💀 Ты финансово неграмотный человек, ты знаешь об этом?",
+    "💀 Заботься о телифоне.",
+    "💀 Телифон умер. Телифокоины сгорели. Поздравляю.",
+    "💀 Твой телифон мёртв. Он передаёт тебе привет с того света.",
+    "💀 Неужели так сложно покормить телифон?",
+    "💀 Телифон умер. Ты даже не заметил. Ты безчувственный человек.",
+    "💀 Он верил в тебя. А ты его не покормил.",
+    "💀 Покорми телифон НЕМЕДЛЕННО.",
+]
+
+def is_telifon_dead(telifon_state):
+    """True, если телифон не кормили 2+ дня."""
+    last = telifon_state.get("last_fed") or telifon_state.get("last") or ""
+    if not last:
+        last = telifon_state.get("born") or ""
+    if not last:
+        return False
+    try:
+        last_date = date.fromisoformat(last)
+        return (date.today() - last_date).days >= 2
+    except:
+        return False
+
 from fastapi import FastAPI, Depends, HTTPException, status, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
 from pydantic import BaseModel
 from jose import JWTError, jwt
+from fastapi import Response
 
 # Импорт наших модулей
 from database import engine, get_db
@@ -400,20 +427,20 @@ async def telifon_reminder_cron(secret: str = "", db: Session = Depends(get_db))
         raise HTTPException(status_code=403, detail="Forbidden")
 
     bot_token = os.getenv("TELEGRAM_BOT_TOKEN")
-    vk_token = os.getenv("VK_COMMUNITY_TOKEN") # <-- Новый токен
-    vk_group_id = os.getenv("VK_GROUP_ID")
+    vk_token = os.getenv("VK_COMMUNITY_TOKEN")
 
     if not bot_token and not vk_token:
         return {"status": "skip", "reason": "No tokens configured"}
 
     today = date.today().isoformat()
-    users = db.query(models.User).all() # Берем всех пользователей
+    users = db.query(models.User).all()
+    url = "https://ashearlystar.github.io/RASPISANIE_DROP/"
 
     sent_tg = 0
     sent_vk = 0
     errors = 0
+    dead_count = 0
 
-    # --- Инициализация VK API ---
     vk_session = None
     if vk_token:
         try:
@@ -422,99 +449,29 @@ async def telifon_reminder_cron(secret: str = "", db: Session = Depends(get_db))
         except Exception as e:
             print(f"⚠️ Failed to init VK API: {e}")
 
-    # --- Отправка в Telegram ---
-    if bot_token:
-        async with httpx.AsyncClient(timeout=10) as client:
-            for user in users:
-                if not user.telegram_id: continue
-                telifon = user.telifon_state or {}
-                if telifon.get("last_fed", "") == today: continue
-
-                try:
-                    r = await client.post(
-                        f"https://api.telegram.org/bot{bot_token}/sendMessage",
-                        json={
-                            "chat_id": int(user.telegram_id),
-                            "text": f"🍔 <b>{user.name}</b>, твой телифон голоден!\n\nПокорми его полным расписанием, пока он не умер.\n\n👉 <a href='https://raspisanie-drop-web-main.vercel.app/'>Открыть игру</a>",
-                            "parse_mode": "HTML",
-                            "disable_web_page_preview": True
-                        }
-                    )
-                    if r.status_code == 200 and r.json().get("ok"):
-                        sent_tg += 1
-                    else:
-                        errors += 1
-                        print(f"TG error for {user.telegram_id}: {r.text}")
-                except Exception as e:
-                    errors += 1
-                    print(f"TG exception for {user.telegram_id}: {e}")
-
-    # --- Отправка в VK ---
-    if vk_session:
+    async with httpx.AsyncClient(timeout=10) as client:
         for user in users:
-            if not user.vk_id: continue # Отправляем только тем, у кого есть vk_id
             telifon = user.telifon_state or {}
-            if telifon.get("last_fed", "") == today: continue
 
-            message = f"🍔 {user.name}, твой телифон голоден!\n\nПокорми его полным расписанием, пока он не умер.\n\n👉 https://raspisanie-drop-web-main.vercel.app/"
-            if send_vk_message(vk_session, int(user.vk_id), message):
-                sent_vk += 1
+            # Проверяем "последний раз кормили" (поддерживаем оба варианта имени поля)
+            last_fed = telifon.get("last_fed") or telifon.get("last") or ""
+            if last_fed == today:
+                continue  # Уже покормлен сегодня — пропускаем
+
+            is_dead = is_telifon_dead(telifon)
+
+            if is_dead:
+                dead_count += 1
+                base_msg = random.choice(DEATH_MESSAGES)
+                message_text = f"{base_msg}\n\nВерни его к жизни за 200 шышиш.\n\n👉 {url}"
+                message_html = f"{base_msg}\n\nВерни его к жизни за <b>200 шышиш</b>.\n\n👉 <a href='{url}'>Открыть игру</a>"
             else:
-                errors += 1
+                message_text = f"🍔 {user.name}, твой телифон голоден!\n\nПокорми его полным расписанием, пока он не умер.\n\n👉 {url}"
+                message_html = f"🍔 <b>{user.name}</b>, твой телифон голоден!\n\nПокорми его полным расписанием, пока он не умер.\n\n👉 <a href='{url}'>Открыть игру</a>"
 
-    print(f"🍔 Напоминания: TG={sent_tg}, VK={sent_vk}, errors={errors}, total={len(users)}")
-    return {"status": "ok", "sent_tg": sent_tg, "sent_vk": sent_vk, "errors": errors, "total": len(users)}
-
-@app.get("/api/cron/schedule-reminder")
-async def schedule_reminder_cron(secret: str = "", db: Session = Depends(get_db)):
-    if CRON_SECRET and secret != CRON_SECRET:
-        raise HTTPException(status_code=403, detail="Forbidden")
-
-    bot_token = os.getenv("TELEGRAM_BOT_TOKEN")
-    vk_token = os.getenv("VK_COMMUNITY_TOKEN")
-    vk_group_id = os.getenv("VK_GROUP_ID")
-
-    if not bot_token and not vk_token:
-        return {"status": "skip", "reason": "No tokens configured"}
-
-    users = db.query(models.User).all()
-    
-    # Инициализация VK
-    vk_session = None
-    if vk_token:
-        try:
-            vk_session = vk_api.VkApi(token=vk_token)
-        except Exception as e:
-            print(f"⚠️ Failed to init VK API: {e}")
-
-    sent_tg = 0
-    sent_vk = 0
-    total_need_reminder = 0
-
-    for user in users:
-        # Пропускаем, если группа не выбрана
-        if not user.group_name:
-            continue
-            
-        # Ищем в инвентаре ПОЛНОЕ расписание (part=3) для ЕГО группы
-        has_full_schedule = db.query(models.InventoryItem).filter(
-            models.InventoryItem.user_id == user.id,
-            models.InventoryItem.group_name == user.group_name,
-            models.InventoryItem.part == 3
-        ).first()
-
-        # Если полное расписание есть, то напоминание не нужно
-        if has_full_schedule:
-            continue
-
-        total_need_reminder += 1
-        message = f"📅 {user.name}, ты еще не собрал полное расписание для группы {user.group_name}!\n\nЗайди в игру, чтобы выбить его в кейсах.\n\n👉 https://raspisanie-drop-web-main.vercel.app/"
-        message_html = f"📅 <b>{user.name}</b>, ты еще не собрал полное расписание для группы <b>{user.group_name}</b>!\n\nЗайди в игру, чтобы выбить его в кейсах.\n\n👉 <a href='https://raspisanie-drop-web-main.vercel.app/'>Открыть игру</a>"
-
-        # Отправка в Telegram
-        if bot_token and user.telegram_id:
-            try:
-                async with httpx.AsyncClient(timeout=10) as client:
+            # Telegram
+            if bot_token and user.telegram_id and telifon.get("tg_notifications", False):
+                try:
                     r = await client.post(
                         f"https://api.telegram.org/bot{bot_token}/sendMessage",
                         json={
@@ -526,20 +483,207 @@ async def schedule_reminder_cron(secret: str = "", db: Session = Depends(get_db)
                     )
                     if r.status_code == 200 and r.json().get("ok"):
                         sent_tg += 1
-            except Exception as e:
-                print(f"TG exception for {user.telegram_id}: {e}")
+                    else:
+                        print(f"TG error for {user.telegram_id}: {r.text}")
+                except Exception as e:
+                    print(f"TG exception for {user.telegram_id}: {e}")
 
-        # Отправка в VK
-        if vk_session and user.vk_id:
-            try:
-                vk_session.get_api().messages.send(
-                    user_id=int(user.vk_id),
-                    message=message,
-                    random_id=random.randint(1, 2**31 - 1)
-                )
-                sent_vk += 1
-            except Exception as e:
-                pass # Игнорируем ошибку 901 (нет разрешения)
+            # VK
+            if vk_session and user.vk_id and telifon.get("vk_notifications", False):
+                try:
+                    vk_session.get_api().messages.send(
+                        user_id=int(user.vk_id),
+                        message=message_text,
+                        random_id=random.randint(1, 2**31 - 1)
+                    )
+                    sent_vk += 1
+                except Exception:
+                    pass
+
+    print(f"🍔 Напоминания: TG={sent_tg}, VK={sent_vk}, мёртвых телифонов={dead_count}, errors={errors}, total={len(users)}")
+    return {"status": "ok", "sent_tg": sent_tg, "sent_vk": sent_vk, "dead": dead_count, "errors": errors, "total": len(users)}
+
+@app.get("/api/cron/schedule-reminder")
+async def schedule_reminder_cron(secret: str = "", db: Session = Depends(get_db)):
+    if CRON_SECRET and secret != CRON_SECRET:
+        raise HTTPException(status_code=403, detail="Forbidden")
+
+    bot_token = os.getenv("TELEGRAM_BOT_TOKEN")
+    vk_token = os.getenv("VK_COMMUNITY_TOKEN")
+
+    if not bot_token and not vk_token:
+        return {"status": "skip", "reason": "No tokens configured"}
+
+    users = db.query(models.User).all()
+
+    vk_session = None
+    if vk_token:
+        try:
+            vk_session = vk_api.VkApi(token=vk_token)
+        except Exception as e:
+            print(f"⚠️ Failed to init VK API: {e}")
+
+    sent_tg = 0
+    sent_vk = 0
+    total_need_reminder = 0
+
+    async with httpx.AsyncClient(timeout=10) as client:
+        for user in users:
+            if not user.group_name:
+                continue
+
+            telifon = user.telifon_state or {}
+
+            has_full_schedule = db.query(models.InventoryItem).filter(
+                models.InventoryItem.user_id == user.id,
+                models.InventoryItem.group_name == user.group_name,
+                models.InventoryItem.part == 3
+            ).first()
+
+            if has_full_schedule:
+                continue
+
+            total_need_reminder += 1
+
+            message_text = f"📅 {user.name}, ты еще не собрал полное расписание для группы {user.group_name}!\n\nЗайди в игру, чтобы выбить его в кейсах.\n\n👉 https://ashearlystar.github.io/RASPISANIE_DROP/"
+            message_html = f"📅 <b>{user.name}</b>, ты еще не собрал полное расписание для группы <b>{user.group_name}</b>!\n\nЗайди в игру, чтобы выбить его в кейсах.\n\n👉 <a href='https://ashearlystar.github.io/RASPISANIE_DROP/'>Открыть игру</a>"
+
+            # Telegram
+            if bot_token and user.telegram_id and telifon.get("tg_notifications", False):
+                try:
+                    r = await client.post(
+                        f"https://api.telegram.org/bot{bot_token}/sendMessage",
+                        json={
+                            "chat_id": int(user.telegram_id),
+                            "text": message_html,
+                            "parse_mode": "HTML",
+                            "disable_web_page_preview": True
+                        }
+                    )
+                    if r.status_code == 200 and r.json().get("ok"):
+                        sent_tg += 1
+                except Exception as e:
+                    print(f"TG exception for {user.telegram_id}: {e}")
+
+            # VK
+            if vk_session and user.vk_id and telifon.get("vk_notifications", False):
+                try:
+                    vk_session.get_api().messages.send(
+                        user_id=int(user.vk_id),
+                        message=message_text,
+                        random_id=random.randint(1, 2**31 - 1)
+                    )
+                    sent_vk += 1
+                except Exception:
+                    pass
 
     print(f"📅 Напоминания о расписании: TG={sent_tg}, VK={sent_vk}, нужно напомнить={total_need_reminder}")
     return {"status": "ok", "sent_tg": sent_tg, "sent_vk": sent_vk, "needed": total_need_reminder}
+
+@app.post("/api/webhook/telegram")
+async def telegram_webhook(request: Request, db: Session = Depends(get_db)):
+    body = await request.json()
+    bot_token = os.getenv("TELEGRAM_BOT_TOKEN")
+    if not bot_token: return {"ok": True}
+
+    async with httpx.AsyncClient() as client:
+        # Пользователь отправил сообщение
+        if "message" in body:
+            chat_id = body["message"]["chat"]["id"]
+            text = body["message"].get("text", "")
+            tg_id = str(body["message"]["from"]["id"])
+
+            if text.startswith("/start"):
+                # Отправляем сообщение с кнопками
+                keyboard = {
+                    "inline_keyboard": [
+                        [{"text": "🔔 Подписаться на уведомления", "callback_data": "sub"}],
+                        [{"text": "🔕 Отписаться от уведомлений", "callback_data": "unsub"}]
+                    ]
+                }
+                await client.post(f"https://api.telegram.org/bot{bot_token}/sendMessage", json={
+                    "chat_id": chat_id,
+                    "text": "Привет! Здесь ты можешь управлять уведомлениями о расписании и телифоне.",
+                    "reply_markup": keyboard
+                })
+
+        # Пользователь нажал на кнопку
+        elif "callback_query" in body:
+            callback = body["callback_query"]
+            chat_id = callback["message"]["chat"]["id"]
+            data = callback["data"]
+            tg_id = str(callback["from"]["id"])
+            
+            user = db.query(models.User).filter(models.User.telegram_id == tg_id).first()
+            if user:
+                state = dict(user.telifon_state) if user.telifon_state else {}
+                if data == "sub":
+                    state["tg_notifications"] = True
+                    msg = "✅ Вы успешно подписались на уведомления в Telegram!"
+                elif data == "unsub":
+                    state["tg_notifications"] = False
+                    msg = "🔕 Вы отписались от уведомлений в Telegram."
+                
+                user.telifon_state = state
+                db.commit()
+                
+                # Показываем всплывающее уведомление (alert) в Телеграме
+                await client.post(f"https://api.telegram.org/bot{bot_token}/answerCallbackQuery", json={
+                    "callback_query_id": callback["id"],
+                    "text": msg,
+                    "show_alert": True
+                })
+    return {"ok": True}
+
+import json
+
+@app.post("/api/webhook/vk")
+async def vk_webhook(request: Request, db: Session = Depends(get_db)):
+    body = await request.json()
+
+    if body.get("type") == "confirmation":
+        return Response(content=os.getenv("VK_CONFIRMATION_CODE", ""), media_type="text/plain")
+
+    if body.get("type") == "message_new":
+        obj = body["object"]["message"]
+        user_id = obj["from_id"]
+        text = obj.get("text", "").strip()
+
+        user = db.query(models.User).filter(models.User.vk_id == str(user_id)).first()
+        if not user:
+            return {"ok": True}
+
+        # ВОТ ЭТА СТРОКА БЫЛА ПРОПУЩЕНА:
+        state = dict(user.telifon_state) if user.telifon_state else {}
+
+        vk_session = vk_api.VkApi(token=os.getenv("VK_COMMUNITY_TOKEN"))
+        vk = vk_session.get_api()
+
+        if text.startswith("/start") or text.lower() == "начать":
+            keyboard = {
+                "one_time": False,
+                "buttons": [
+                    [{"action": {"type": "text", "label": "🔔 Подписаться"}, "color": "positive"}],
+                    [{"action": {"type": "text", "label": "🔕 Отписаться"}, "color": "negative"}]
+                ]
+            }
+            vk.messages.send(
+                user_id=user_id,
+                message="Привет! Здесь ты можешь управлять уведомлениями.",
+                keyboard=json.dumps(keyboard),
+                random_id=random.randint(1, 2**31 - 1)
+            )
+
+        elif text in ["🔔 Подписаться", "🔔 Подписаться на ВК-уведомления", "🔔 Подписаться на уведомления"]:
+            state["vk_notifications"] = True
+            user.telifon_state = state
+            db.commit()
+            vk.messages.send(user_id=user_id, message="✅ Вы успешно подписались на уведомления в ВК!", random_id=random.randint(1, 2**31 - 1))
+
+        elif text in ["🔕 Отписаться", "🔕 Отписаться от ВК-уведомлений", "🔕 Отписаться от уведомлений"]:
+            state["vk_notifications"] = False
+            user.telifon_state = state
+            db.commit()
+            vk.messages.send(user_id=user_id, message="🔕 Вы отписались от уведомлений в ВК.", random_id=random.randint(1, 2**31 - 1))
+
+    return {"ok": True}
