@@ -5675,7 +5675,7 @@ body.has-group.result-active .info-btn {
     margin: 4px auto 0 !important;
     font-size: 12px !important;
     text-decoration: none !important;
-    display: inline-flex !important;
+    display: inline-flex;
     align-items: center;
     justify-content: center;
     background: linear-gradient(110deg, rgba(7, 119, 255, 0.2), rgba(7, 119, 255, 0.1)) !important;
@@ -5693,7 +5693,7 @@ body.has-group.result-active .info-btn {
     margin: 4px auto 0 !important;
     font-size: 12px !important;
     text-decoration: none !important;
-    display: inline-flex !important;
+    display: inline-flex;
     align-items: center;
     justify-content: center;
     background: linear-gradient(110deg, rgba(42, 171, 238, 0.2), rgba(42, 171, 238, 0.1)) !important;

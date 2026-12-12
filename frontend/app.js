@@ -1299,16 +1299,15 @@ function renderProfile() {
   const tgRemindersBtn = $("#tgRemindersBtn");
   if (tgRemindersBtn) {
     if (authMethod === "telegram") {
-      tgRemindersBtn.style.display = "inline-flex";
-      // ВСТАВЬ СЮДА ИМЯ СВОЕГО БОТА! (без @)
-      const botUrl = "https://t.me/RaspisanieD_bot"; 
-      tgRemindersBtn.href = botUrl;
+      tgRemindersBtn.style.setProperty("display", "inline-flex", "important");
+      const url = tgRemindersBtn.getAttribute("href");
       tgRemindersBtn.onclick = (e) => {
         e.preventDefault();
-        window.open(botUrl, "_blank");
+        window.open(url, "_blank");
       };
     } else {
-      tgRemindersBtn.style.display = "none";
+      tgRemindersBtn.style.setProperty("display", "none", "important");
+      tgRemindersBtn.onclick = null;
     }
   }
 
@@ -1316,16 +1315,15 @@ function renderProfile() {
   const vkRemindersBtn = $("#vkRemindersBtn");
   if (vkRemindersBtn) {
     if (authMethod === "vk") {
-      vkRemindersBtn.style.display = "inline-flex";
-      // ВСТАВЬ СЮДА КОРОТКОЕ ИМЯ СВОЕГО СООБЩЕСТВА! (например, raspisanie_drop)
-      const vkUrl = "https://vk.me/club123456789"; 
-      vkRemindersBtn.href = vkUrl;
+      vkRemindersBtn.style.setProperty("display", "inline-flex", "important");
+      const url = vkRemindersBtn.getAttribute("href");
       vkRemindersBtn.onclick = (e) => {
         e.preventDefault();
-        window.open(vkUrl, "_blank");
+        window.open(url, "_blank");
       };
     } else {
-      vkRemindersBtn.style.display = "none";
+      vkRemindersBtn.style.setProperty("display", "none", "important");
+      vkRemindersBtn.onclick = null;
     }
   }
 
