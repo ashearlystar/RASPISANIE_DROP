@@ -787,9 +787,11 @@ async def send_vk_async(user_id: int, message: str, keyboard: dict | None = None
         payload["keyboard"] = json.dumps(keyboard, ensure_ascii=False)
 
     try:
+        t_send = time.monotonic()
         async with httpx.AsyncClient(timeout=5.0) as client:
             resp = await client.post("https://api.vk.com/method/messages.send", data=payload)
             data = resp.json()
+            print(f"⏱ VK messages.send: {time.monotonic() - t_send:.2f}s")
             if "error" in data:
                 print(f"❌ VK API error for {user_id}: {data['error']}")
     except Exception as e:
@@ -877,7 +879,9 @@ async def vk_webhook(
             if not is_subscribed:
                 state["vk_notifications"] = True
                 user.telifon_state = state
+                t1 = time.monotonic()
                 db.commit()
+                print(f"⏱ VK db commit: {time.monotonic() - t1:.2f}s")
                 asyncio.create_task(
                     send_vk_async(
                         user_id,
