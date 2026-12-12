@@ -768,6 +768,14 @@ async def vk_webhook(request: Request, background_tasks: BackgroundTasks, db: Se
         if len(PROCESSED_VK_EVENTS) > 1000:
             PROCESSED_VK_EVENTS.clear()
 
+
+        user = db.query(models.User).filter(models.User.vk_id == str(user_id)).first()
+        if not user:
+            return {"ok": True}
+
+        state = dict(user.telifon_state) if user.telifon_state else {}
+        is_subscribed = bool(state.get("vk_notifications", False))
+
         raw_payload = obj.get("payload")
         cmd = None
         vk_command = None  # Добавили для системных кнопок ВК
@@ -780,6 +788,8 @@ async def vk_webhook(request: Request, background_tasks: BackgroundTasks, db: Se
             except Exception:
                 pass
 
+        print(f"📩 VK msg from {user_id}: text={text!r}, cmd={cmd!r}, dedup={dedup_key}")
+
         # Ловим старт по команде ВК, /start или слову "начать" в любом регистре
         if vk_command == "start" or text.lower().startswith("/start") or "начать" in text.lower():
             background_tasks.add_task(
@@ -789,14 +799,7 @@ async def vk_webhook(request: Request, background_tasks: BackgroundTasks, db: Se
                 make_vk_keyboard(is_subscribed)
             )
 
-        print(f"📩 VK msg from {user_id}: text={text!r}, cmd={cmd!r}, dedup={dedup_key}")
-
-        user = db.query(models.User).filter(models.User.vk_id == str(user_id)).first()
-        if not user:
-            return {"ok": True}
-
-        state = dict(user.telifon_state) if user.telifon_state else {}
-        is_subscribed = bool(state.get("vk_notifications", False))
+        
 
         if text.startswith("/start") or text.lower() == "начать":
             background_tasks.add_task(
