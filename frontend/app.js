@@ -1401,6 +1401,13 @@ async function initServerSync() {
   if (!authToken) {
     document.getElementById("loginModal").style.display = "grid";
 
+    console.log("VK DEBUG:", {
+      href: window.location.href,
+      referrer: document.referrer,
+      vkBridge: !!window.vkBridge,
+      vkAppId: new URLSearchParams(window.location.search).get('vk_app_id')
+    });
+
     const isVK = window.location.href.includes('vk_app_id=') ||
       document.referrer.includes('vk.com') ||
       document.referrer.includes('vk.ru');
