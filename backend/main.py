@@ -458,6 +458,10 @@ async def telifon_reminder_cron(secret: str = "", db: Session = Depends(get_db))
     async with httpx.AsyncClient(timeout=10) as client:
         for user in users:
             telifon = user.telifon_state or {}
+            print(f"🔍 USER {user.name} | tg_id={user.telegram_id} | telifon_state={telifon}")
+            if telifon.get("last_fed", "") == today or telifon.get("last", "") == today:
+                continue
+            telifon = user.telifon_state or {}
 
             # Проверяем "последний раз кормили" (поддерживаем оба варианта имени поля)
             last_fed = telifon.get("last_fed") or telifon.get("last") or ""
