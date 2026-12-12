@@ -469,8 +469,8 @@ async def telifon_reminder_cron(secret: str = "", db: Session = Depends(get_db))
             if is_dead:
                 dead_count += 1
                 base_msg = random.choice(DEATH_MESSAGES)
-                message_text = f"{base_msg}\n\nВерни его к жизни за 200 шышиш.\n\n👉 {url}"
-                message_html = f"{base_msg}\n\nВерни его к жизни за <b>200 шышиш</b>.\n\n👉 <a href='{url}'>Открыть игру</a>"
+                message_text = f"{base_msg}\n\nВерни его к жизни за 2000 шышиш.\n\n👉 {url}"
+                message_html = f"{base_msg}\n\nВерни его к жизни за <b>2000 шышиш</b>.\n\n👉 <a href='{url}'>Открыть игру</a>"
             else:
                 message_text = f"🍔 {user.name}, твой телифон голоден!\n\nПокорми его полным расписанием, пока он не умер.\n\n👉 {url}"
                 message_html = f"🍔 <b>{user.name}</b>, твой телифон голоден!\n\nПокорми его полным расписанием, пока он не умер.\n\n👉 <a href='{url}'>Открыть игру</a>"
