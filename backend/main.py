@@ -59,7 +59,9 @@ app = FastAPI(title="RASPISANIE DROP API")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=[
+    "https://ashearlystar.github.io",
+    ],
     allow_methods=["*"],
     allow_headers=["*"],
 )
