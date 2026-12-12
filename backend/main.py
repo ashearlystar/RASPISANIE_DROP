@@ -705,6 +705,31 @@ async def telegram_webhook(request: Request, background_tasks: BackgroundTasks, 
 
 import json
 
+def make_vk_keyboard(is_subscribed: bool):
+    if is_subscribed:
+        label = "🔕 Отписаться"
+        cmd = "vk_unsub"
+        color = "negative"
+    else:
+        label = "🔔 Подписаться"
+        cmd = "vk_sub"
+        color = "positive"
+
+    return {
+        "inline": True,
+        "buttons": [
+            [{
+                "action": {
+                    "type": "text",
+                    "label": label,
+                    "payload": json.dumps({"cmd": cmd})
+                },
+                "color": color
+            }]
+        ]
+    }
+
+
 def send_vk_async(user_id, message, keyboard=None):
     try:
         vk_session = vk_api.VkApi(token=os.getenv("VK_COMMUNITY_TOKEN"))
@@ -715,7 +740,7 @@ def send_vk_async(user_id, message, keyboard=None):
             "random_id": random.randint(1, 2**31 - 1)
         }
         if keyboard:
-            params["keyboard"] = json.dumps(keyboard)
+            params["keyboard"] = json.dumps(keyboard, ensure_ascii=False)
         vk.messages.send(**params)
     except Exception as e:
         print(f"VK send error for {user_id}: {e}")
@@ -728,79 +753,70 @@ async def vk_webhook(request: Request, background_tasks: BackgroundTasks, db: Se
     if body.get("type") == "confirmation":
         return Response(content=os.getenv("VK_CONFIRMATION_CODE", ""), media_type="text/plain")
 
-    # Защита от повторной обработки одного и того же события
-    event_id = body.get("event_id")
-    if event_id:
-        if event_id in PROCESSED_VK_EVENTS:
-            print(f"⏭ Пропускаю дубль события {event_id}")
+    if body.get("type") == "message_new":
+        obj = body.get("object", {}).get("message", {})
+        user_id = obj.get("from_id")
+        msg_id = obj.get("id")
+        text = (obj.get("text") or "").strip()
+
+        # Надёжная дедупликация: по event_id, а если его нет — по (from_id, message_id)
+        dedup_key = body.get("event_id") or f"msg:{user_id}:{msg_id}"
+        if dedup_key in PROCESSED_VK_EVENTS:
+            print(f"⏭ Пропускаю дубль VK события {dedup_key}")
             return {"ok": True}
-        PROCESSED_VK_EVENTS.add(event_id)
-        # Ограничиваем размер, чтобы не жрал память
+        PROCESSED_VK_EVENTS.add(dedup_key)
         if len(PROCESSED_VK_EVENTS) > 1000:
             PROCESSED_VK_EVENTS.clear()
 
-    if body.get("type") == "message_new":
-        obj = body["object"]["message"]
-        user_id = obj["from_id"]
-        text = obj.get("text", "").strip()
+        raw_payload = obj.get("payload")
+        cmd = None
+        if raw_payload:
+            try:
+                parsed = json.loads(raw_payload) if isinstance(raw_payload, str) else raw_payload
+                if isinstance(parsed, dict):
+                    cmd = parsed.get("cmd")
+            except Exception:
+                cmd = None
+
+        print(f"📩 VK msg from {user_id}: text={text!r}, cmd={cmd!r}, dedup={dedup_key}")
 
         user = db.query(models.User).filter(models.User.vk_id == str(user_id)).first()
         if not user:
             return {"ok": True}
 
         state = dict(user.telifon_state) if user.telifon_state else {}
-        is_subscribed = state.get("vk_notifications", False)
+        is_subscribed = bool(state.get("vk_notifications", False))
 
         if text.startswith("/start") or text.lower() == "начать":
-            if is_subscribed:
-                label = "🔕 Отписаться"
-            else:
-                label = "🔔 Подписаться"
-
-            keyboard = {
-                "one_time": False,
-                "buttons": [
-                    [{"action": {"type": "text", "label": label}, "color": "positive"}]
-                ]
-            }
             background_tasks.add_task(
-                send_vk_async, user_id,
+                send_vk_async,
+                user_id,
                 "Привет! Здесь ты можешь управлять уведомлениями.",
-                keyboard
+                make_vk_keyboard(is_subscribed)
             )
 
-        elif text in ["🔔 Подписаться", "🔔 Подписаться на ВК-уведомления", "🔔 Подписаться на уведомления"]:
+        elif cmd == "vk_sub" or text in ["🔔 Подписаться", "🔔 Подписаться на ВК-уведомления", "🔔 Подписаться на уведомления"]:
             state["vk_notifications"] = True
             user.telifon_state = state
             db.commit()
 
-            keyboard = {
-                "one_time": False,
-                "buttons": [
-                    [{"action": {"type": "text", "label": "🔕 Отписаться"}, "color": "negative"}]
-                ]
-            }
             background_tasks.add_task(
-                send_vk_async, user_id,
+                send_vk_async,
+                user_id,
                 "✅ Вы успешно подписались на уведомления в ВК!",
-                keyboard
+                make_vk_keyboard(True)
             )
 
-        elif text in ["🔕 Отписаться", "🔕 Отписаться от ВК-уведомлений", "🔕 Отписаться от уведомлений"]:
+        elif cmd == "vk_unsub" or text in ["🔕 Отписаться", "🔕 Отписаться от ВК-уведомлений", "🔕 Отписаться от уведомлений"]:
             state["vk_notifications"] = False
             user.telifon_state = state
             db.commit()
 
-            keyboard = {
-                "one_time": False,
-                "buttons": [
-                    [{"action": {"type": "text", "label": "🔔 Подписаться"}, "color": "positive"}]
-                ]
-            }
             background_tasks.add_task(
-                send_vk_async, user_id,
+                send_vk_async,
+                user_id,
                 "🔕 Вы отписались от уведомлений в ВК.",
-                keyboard
+                make_vk_keyboard(False)
             )
 
     return {"ok": True}
