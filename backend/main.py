@@ -8,33 +8,6 @@ import vk_api
 from vk_api.longpoll import VkLongPoll, VkEventType
 import random
 
-
-DEATH_MESSAGES = [
-    "💀 Телифон этого не забудет.",
-    "💀 Твой телифон умер. Надеюсь, тебе стыдно.",
-    "💀 Ты финансово неграмотный человек, ты знаешь об этом?",
-    "💀 Заботься о телифоне.",
-    "💀 Телифон умер. Телифокоины сгорели. Поздравляю.",
-    "💀 Твой телифон мёртв. Он передаёт тебе привет с того света.",
-    "💀 Неужели так сложно покормить телифон?",
-    "💀 Телифон умер. Ты даже не заметил. Ты безчувственный человек.",
-    "💀 Он верил в тебя. А ты его не покормил.",
-    "💀 Покорми телифон НЕМЕДЛЕННО.",
-]
-
-def is_telifon_dead(telifon_state):
-    """True, если телифон не кормили 2+ дня."""
-    last = telifon_state.get("last_fed") or telifon_state.get("last") or ""
-    if not last:
-        last = telifon_state.get("born") or ""
-    if not last:
-        return False
-    try:
-        last_date = date.fromisoformat(last)
-        return (get_today() - last_date).days >= 2
-    except Exception:
-        return False
-
 from fastapi import FastAPI, Depends, HTTPException, status, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
@@ -50,6 +23,19 @@ import models
 # Хранилище обработанных VK-событий (защита от дублей при ретраях)
 PROCESSED_VK_EVENTS = set()
 
+DEATH_MESSAGES = [
+    "💀 Телифон этого не забудет.",
+    "💀 Твой телифон умер. Надеюсь, тебе стыдно.",
+    "💀 Ты финансово неграмотный человек, ты знаешь об этом?",
+    "💀 Заботься о телифоне.",
+    "💀 Телифон умер. Телифокоины сгорели. Поздравляю.",
+    "💀 Твой телифон мёртв. Он передаёт тебе привет с того света.",
+    "💀 Неужели так сложно покормить телифон?",
+    "💀 Телифон умер. Ты даже не заметил. Ты безчувственный человек.",
+    "💀 Он верил в тебя. А ты его не покормил.",
+    "💀 Покорми телифон НЕМЕДЛЕННО.",
+]
+
 from datetime import datetime, timedelta, date
 from zoneinfo import ZoneInfo
 
@@ -57,6 +43,30 @@ APP_TZ = ZoneInfo("Asia/Yekaterinburg")
 
 def get_today() -> date:
     return datetime.now(APP_TZ).date()
+
+def is_telifon_dead(telifon_state):
+    """True, если телифон не кормили 2+ дня."""
+    last = telifon_state.get("last") or telifon_state.get("last_fed") or telifon_state.get("born") or ""
+    if not last:
+        return False
+    try:
+        last_date = date.fromisoformat(last)
+        return (get_today() - last_date).days >= 2
+    except Exception:
+        return False
+
+def is_telifon_dead(telifon_state):
+    """True, если телифон не кормили 2+ дня."""
+    last = telifon_state.get("last_fed") or telifon_state.get("last") or ""
+    if not last:
+        last = telifon_state.get("born") or ""
+    if not last:
+        return False
+    try:
+        last_date = date.fromisoformat(last)
+        return (get_today() - last_date).days >= 2
+    except Exception:
+        return False
 
 # Для Telegram
 #from teleapp_auth import get_secret_key, parse_webapp_data, validate_webapp_data
@@ -346,22 +356,22 @@ def save_my_state(state: SaveStateSchema, user_id: int = Depends(get_current_use
     for flag in ("tg_notifications", "vk_notifications"):
         if flag not in merged_tele and flag in prev_tele:
             merged_tele[flag] = prev_tele[flag]
-    
+
     user.coins = state.coins
-    user.telifon_state = state.tele
+    user.telifon_state = merged_tele
     user.rounds_state = state.rounds
     user.collection_dropped = state.collectionDropped
     user.group_name = state.group
     user.history_state = state.history
-    
+
     db.query(models.InventoryItem).filter(models.InventoryItem.user_id == user_id).delete()
     for item in state.inventory:
         new_item = models.InventoryItem(
-            user_id=user_id, group_name=item.g, day_index=item.d, 
+            user_id=user_id, group_name=item.g, day_index=item.d,
             rarity=item.r, part=item.p, is_locked=1 if item.x else 0
         )
         db.add(new_item)
-        
+
     db.commit()
     return {"status": "success"}
 
@@ -473,7 +483,6 @@ async def telifon_reminder_cron(secret: str = "", db: Session = Depends(get_db))
         for user in users:
             telifon = user.telifon_state or {}
             print(f"🔍 USER {user.name} | tg_id={user.telegram_id} | telifon_state={telifon}")
-            print(f"👉 AFTER USER LOG: name={user.name!r}, tg_id={user.telegram_id!r}, tg_notif={telifon.get('tg_notifications')!r}, last={telifon.get('last')!r}, today={today!r}")
             if telifon.get("last_fed", "") == today or telifon.get("last", "") == today:
                 continue
             telifon = user.telifon_state or {}
@@ -498,7 +507,6 @@ async def telifon_reminder_cron(secret: str = "", db: Session = Depends(get_db))
             
             if bot_token and user.telegram_id and telifon.get("tg_notifications", False):
                 try:
-                    print(f"📤 Sending TG to {user.telegram_id} ({user.name}), dead={is_dead}")
                     r = await client.post(
                         f"https://api.telegram.org/bot{bot_token}/sendMessage",
                         json={
@@ -508,12 +516,13 @@ async def telifon_reminder_cron(secret: str = "", db: Session = Depends(get_db))
                             "disable_web_page_preview": True
                         }
                     )
-                    print(f"📥 TG response for {user.telegram_id}: status={r.status_code}, body={r.text}")
                     if r.status_code == 200 and r.json().get("ok"):
                         sent_tg += 1
                     else:
+                        errors += 1
                         print(f"TG error for {user.telegram_id}: {r.text}")
                 except Exception as e:
+                    errors += 1
                     print(f"TG exception for {user.telegram_id}: {e}")
 
             # VK
