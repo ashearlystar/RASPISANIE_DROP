@@ -459,6 +459,7 @@ async def telifon_reminder_cron(secret: str = "", db: Session = Depends(get_db))
         for user in users:
             telifon = user.telifon_state or {}
             print(f"🔍 USER {user.name} | tg_id={user.telegram_id} | telifon_state={telifon}")
+            print(f"👉 AFTER USER LOG: name={user.name!r}, tg_id={user.telegram_id!r}, tg_notif={telifon.get('tg_notifications')!r}, last={telifon.get('last')!r}, today={today!r}")
             if telifon.get("last_fed", "") == today or telifon.get("last", "") == today:
                 continue
             telifon = user.telifon_state or {}
@@ -480,7 +481,7 @@ async def telifon_reminder_cron(secret: str = "", db: Session = Depends(get_db))
                 message_html = f"🍔 <b>{user.name}</b>, твой телифон голоден!\n\nПокорми его полным расписанием, пока он не умер.\n\n👉 <a href='{url}'>Открыть игру</a>"
 
             # Telegram
-            print("CHECK_TG:", user.telegram_id, telifon.get("tg_notifications"))
+            
             if bot_token and user.telegram_id and telifon.get("tg_notifications", False):
                 try:
                     print(f"📤 Sending TG to {user.telegram_id} ({user.name}), dead={is_dead}")
