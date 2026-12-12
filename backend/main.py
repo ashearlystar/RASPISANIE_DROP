@@ -8,6 +8,7 @@ import vk_api
 from vk_api.longpoll import VkLongPoll, VkEventType
 import random
 
+
 DEATH_MESSAGES = [
     "💀 Телифон этого не забудет.",
     "💀 Твой телифон умер. Надеюсь, тебе стыдно.",
@@ -41,6 +42,7 @@ from sqlalchemy.orm import Session
 from pydantic import BaseModel
 from jose import JWTError, jwt
 from fastapi import Response
+from fastapi import BackgroundTasks
 
 # Импорт наших модулей
 from database import engine, get_db
@@ -580,65 +582,111 @@ async def schedule_reminder_cron(secret: str = "", db: Session = Depends(get_db)
     print(f"📅 Напоминания о расписании: TG={sent_tg}, VK={sent_vk}, нужно напомнить={total_need_reminder}")
     return {"status": "ok", "sent_tg": sent_tg, "sent_vk": sent_vk, "needed": total_need_reminder}
 
+def send_tg_async(chat_id, text, keyboard=None):
+    try:
+        bot_token = os.getenv("TELEGRAM_BOT_TOKEN")
+        params = {"chat_id": chat_id, "text": text}
+        if keyboard:
+            params["reply_markup"] = keyboard
+        httpx.post(f"https://api.telegram.org/bot{bot_token}/sendMessage", json=params)
+    except Exception as e:
+        print(f"TG send error: {e}")
+
+
 @app.post("/api/webhook/telegram")
-async def telegram_webhook(request: Request, db: Session = Depends(get_db)):
+async def telegram_webhook(request: Request, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
     body = await request.json()
     bot_token = os.getenv("TELEGRAM_BOT_TOKEN")
-    if not bot_token: return {"ok": True}
+    if not bot_token:
+        return {"ok": True}
 
-    async with httpx.AsyncClient() as client:
-        # Пользователь отправил сообщение
-        if "message" in body:
-            chat_id = body["message"]["chat"]["id"]
-            text = body["message"].get("text", "")
-            tg_id = str(body["message"]["from"]["id"])
+    if "message" in body:
+        chat_id = body["message"]["chat"]["id"]
+        text = body["message"].get("text", "")
+        tg_id = str(body["message"]["from"]["id"])
 
-            if text.startswith("/start"):
-                # Отправляем сообщение с кнопками
-                keyboard = {
-                    "inline_keyboard": [
-                        [{"text": "🔔 Подписаться на уведомления", "callback_data": "sub"}],
-                        [{"text": "🔕 Отписаться от уведомлений", "callback_data": "unsub"}]
-                    ]
-                }
-                await client.post(f"https://api.telegram.org/bot{bot_token}/sendMessage", json={
-                    "chat_id": chat_id,
-                    "text": "Привет! Здесь ты можешь управлять уведомлениями о расписании и телифоне.",
-                    "reply_markup": keyboard
-                })
-
-        # Пользователь нажал на кнопку
-        elif "callback_query" in body:
-            callback = body["callback_query"]
-            chat_id = callback["message"]["chat"]["id"]
-            data = callback["data"]
-            tg_id = str(callback["from"]["id"])
-            
+        if text.startswith("/start"):
             user = db.query(models.User).filter(models.User.telegram_id == tg_id).first()
-            if user:
-                state = dict(user.telifon_state) if user.telifon_state else {}
-                if data == "sub":
-                    state["tg_notifications"] = True
-                    msg = "✅ Вы успешно подписались на уведомления в Telegram!"
-                elif data == "unsub":
-                    state["tg_notifications"] = False
-                    msg = "🔕 Вы отписались от уведомлений в Telegram."
-                
-                user.telifon_state = state
-                db.commit()
-                
-                # Показываем всплывающее уведомление (alert) в Телеграме
-                await client.post(f"https://api.telegram.org/bot{bot_token}/answerCallbackQuery", json={
+            state = dict(user.telifon_state) if user and user.telifon_state else {}
+            is_subscribed = state.get("tg_notifications", False)
+
+            if is_subscribed:
+                button = {"text": "🔕 Отписаться от уведомлений", "callback_data": "unsub"}
+            else:
+                button = {"text": "🔔 Подписаться на уведомления", "callback_data": "sub"}
+
+            keyboard = {"inline_keyboard": [[button]]}
+            background_tasks.add_task(
+                send_tg_async, chat_id,
+                "Привет! Здесь ты можешь управлять уведомлениями о расписании и телифоне.",
+                keyboard
+            )
+
+    elif "callback_query" in body:
+        callback = body["callback_query"]
+        chat_id = callback["message"]["chat"]["id"]
+        data = callback["data"]
+        tg_id = str(callback["from"]["id"])
+
+        user = db.query(models.User).filter(models.User.telegram_id == tg_id).first()
+        if user:
+            state = dict(user.telifon_state) if user.telifon_state else {}
+
+            if data == "sub":
+                state["tg_notifications"] = True
+                msg = "✅ Вы успешно подписались на уведомления в Telegram!"
+                button = {"text": "🔕 Отписаться от уведомлений", "callback_data": "unsub"}
+            elif data == "unsub":
+                state["tg_notifications"] = False
+                msg = "🔕 Вы отписались от уведомлений в Telegram."
+                button = {"text": "🔔 Подписаться на уведомления", "callback_data": "sub"}
+            else:
+                msg = "Неизвестная команда"
+                button = {"text": "🔔 Подписаться на уведомления", "callback_data": "sub"}
+
+            user.telifon_state = state
+            db.commit()
+
+            # Всплывающее уведомление (alert)
+            try:
+                httpx.post(f"https://api.telegram.org/bot{bot_token}/answerCallbackQuery", json={
                     "callback_query_id": callback["id"],
                     "text": msg,
                     "show_alert": True
                 })
+            except Exception as e:
+                print(f"TG answer error: {e}")
+
+            # Новое сообщение с обновлённой кнопкой
+            keyboard = {"inline_keyboard": [[button]]}
+            background_tasks.add_task(
+                send_tg_async, chat_id,
+                msg,
+                keyboard
+            )
+
     return {"ok": True}
 
 import json
 
+def send_vk_async(user_id, message, keyboard=None):
+    try:
+        vk_session = vk_api.VkApi(token=os.getenv("VK_COMMUNITY_TOKEN"))
+        vk = vk_session.get_api()
+        params = {
+            "user_id": user_id,
+            "message": message,
+            "random_id": random.randint(1, 2**31 - 1)
+        }
+        if keyboard:
+            params["keyboard"] = json.dumps(keyboard)
+        vk.messages.send(**params)
+    except Exception as e:
+        print(f"VK send error for {user_id}: {e}")
+
+
 @app.post("/api/webhook/vk")
-async def vk_webhook(request: Request, db: Session = Depends(get_db)):
+async def vk_webhook(request: Request, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
     body = await request.json()
 
     if body.get("type") == "confirmation":
@@ -653,37 +701,59 @@ async def vk_webhook(request: Request, db: Session = Depends(get_db)):
         if not user:
             return {"ok": True}
 
-        # ВОТ ЭТА СТРОКА БЫЛА ПРОПУЩЕНА:
         state = dict(user.telifon_state) if user.telifon_state else {}
-
-        vk_session = vk_api.VkApi(token=os.getenv("VK_COMMUNITY_TOKEN"))
-        vk = vk_session.get_api()
+        is_subscribed = state.get("vk_notifications", False)
 
         if text.startswith("/start") or text.lower() == "начать":
+            if is_subscribed:
+                label = "🔕 Отписаться"
+            else:
+                label = "🔔 Подписаться"
+
             keyboard = {
                 "one_time": False,
                 "buttons": [
-                    [{"action": {"type": "text", "label": "🔔 Подписаться"}, "color": "positive"}],
-                    [{"action": {"type": "text", "label": "🔕 Отписаться"}, "color": "negative"}]
+                    [{"action": {"type": "text", "label": label}, "color": "positive"}]
                 ]
             }
-            vk.messages.send(
-                user_id=user_id,
-                message="Привет! Здесь ты можешь управлять уведомлениями.",
-                keyboard=json.dumps(keyboard),
-                random_id=random.randint(1, 2**31 - 1)
+            background_tasks.add_task(
+                send_vk_async, user_id,
+                "Привет! Здесь ты можешь управлять уведомлениями.",
+                keyboard
             )
 
         elif text in ["🔔 Подписаться", "🔔 Подписаться на ВК-уведомления", "🔔 Подписаться на уведомления"]:
             state["vk_notifications"] = True
             user.telifon_state = state
             db.commit()
-            vk.messages.send(user_id=user_id, message="✅ Вы успешно подписались на уведомления в ВК!", random_id=random.randint(1, 2**31 - 1))
+
+            keyboard = {
+                "one_time": False,
+                "buttons": [
+                    [{"action": {"type": "text", "label": "🔕 Отписаться"}, "color": "negative"}]
+                ]
+            }
+            background_tasks.add_task(
+                send_vk_async, user_id,
+                "✅ Вы успешно подписались на уведомления в ВК!",
+                keyboard
+            )
 
         elif text in ["🔕 Отписаться", "🔕 Отписаться от ВК-уведомлений", "🔕 Отписаться от уведомлений"]:
             state["vk_notifications"] = False
             user.telifon_state = state
             db.commit()
-            vk.messages.send(user_id=user_id, message="🔕 Вы отписались от уведомлений в ВК.", random_id=random.randint(1, 2**31 - 1))
+
+            keyboard = {
+                "one_time": False,
+                "buttons": [
+                    [{"action": {"type": "text", "label": "🔔 Подписаться"}, "color": "positive"}]
+                ]
+            }
+            background_tasks.add_task(
+                send_vk_async, user_id,
+                "🔕 Вы отписались от уведомлений в ВК.",
+                keyboard
+            )
 
     return {"ok": True}
