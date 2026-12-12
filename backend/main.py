@@ -741,6 +741,9 @@ from fastapi import Depends, Request, Response
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+def _vk_ok() -> Response:
+    return Response(content="ok", media_type="text/plain")
+
 MAX_VK_EVENT_AGE_SEC = 45
 
 
@@ -807,10 +810,10 @@ async def vk_webhook(
         body = await request.json()
     except Exception as e:
         print(f"⚠️ VK invalid JSON payload: {e}")
-        return {"ok": True}
+        return _vk_ok()
 
     if not isinstance(body, dict):
-        return {"ok": True}
+        return _vk_ok()
 
     event_type = body.get("type")
     if event_type == "confirmation":
@@ -820,7 +823,7 @@ async def vk_webhook(
         )
 
     if event_type != "message_new":
-        return {"ok": True}
+        return _vk_ok()
 
     obj = body.get("object", {}).get("message", {})
     user_id = obj.get("from_id")
@@ -829,18 +832,18 @@ async def vk_webhook(
     text = (obj.get("text") or "").strip()
 
     if not user_id:
-        return {"ok": True}
+        return _vk_ok()
 
     # Отсекаем запоздалые доставки из очереди и ретраи после перезапуска
     if isinstance(msg_date, (int, float)) and (time.time() - msg_date) > MAX_VK_EVENT_AGE_SEC:
         print(f"🕰 Пропускаю устаревшее VK событие (age={time.time() - msg_date:.0f}s) от {user_id}")
-        return {"ok": True}
+        return _vk_ok()
 
     # Дедупликация в БД (переживает рестарты и работу нескольких воркеров)
     dedup_key = body.get("event_id") or f"msg:{user_id}:{msg_id}"
     if not _claim_vk_event(db, dedup_key):
         print(f"⏭ Пропускаю дубль VK события {dedup_key}")
-        return {"ok": True}
+        return _vk_ok()
 
     raw_payload = obj.get("payload")
     cmd = None
@@ -854,12 +857,9 @@ async def vk_webhook(
         except Exception:
             pass
 
-    t0 = time.monotonic()
     user = db.query(models.User).filter(models.User.vk_id == str(user_id)).first()
-    print(f"⏱ VK db lookup: {time.monotonic() - t0:.2f}s")
-
     if not user:
-        return {"ok": True}
+        return _vk_ok()
 
     state = dict(user.telifon_state) if user.telifon_state else {}
     is_subscribed = bool(state.get("vk_notifications", False))
@@ -879,9 +879,7 @@ async def vk_webhook(
             if not is_subscribed:
                 state["vk_notifications"] = True
                 user.telifon_state = state
-                t1 = time.monotonic()
                 db.commit()
-                print(f"⏱ VK db commit: {time.monotonic() - t1:.2f}s")
                 asyncio.create_task(
                     send_vk_async(
                         user_id,
@@ -922,7 +920,7 @@ async def vk_webhook(
         db.rollback()
         print(f"❌ VK webhook error for user {user_id}: {e}")
 
-    return {"ok": True}
+    return _vk_ok()
 
 @app.get("/api/ping")
 def ping():
