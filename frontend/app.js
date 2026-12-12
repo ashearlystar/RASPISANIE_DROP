@@ -2008,6 +2008,7 @@ $("#logoutBtn").onclick = () => {
   const isGuest = localStorage.getItem("is_guest") === "true";
   localStorage.removeItem("auth_token");
   localStorage.removeItem("is_guest");
+  localStorage.removeItem("auth_method")
   authToken = null;
   location.reload();
 };
