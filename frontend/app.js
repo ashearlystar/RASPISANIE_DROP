@@ -1362,6 +1362,8 @@ async function initServerSync() {
         if (res.ok) {
           authToken = data.access_token;
           localStorage.setItem("auth_token", authToken);
+          localStorage.setItem("is_guest", "false");
+          localStorage.setItem("auth_method", "telegram");
           window.history.replaceState({}, document.title, window.location.pathname);
         } else {
           console.error("TG OIDC error:", data.detail);
@@ -1383,6 +1385,8 @@ async function initServerSync() {
         if (res.ok) {
           authToken = data.access_token;
           localStorage.setItem("auth_token", authToken);
+          localStorage.setItem("is_guest", "false");
+          localStorage.setItem("auth_method", "vk");
           window.history.replaceState({}, document.title, window.location.pathname);
         } else {
           console.error("VK OAuth error:", data.detail);
