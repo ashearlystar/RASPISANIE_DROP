@@ -799,16 +799,6 @@ async def vk_webhook(request: Request, background_tasks: BackgroundTasks, db: Se
                 make_vk_keyboard(is_subscribed)
             )
 
-        
-
-        if text.startswith("/start") or text.lower() == "начать":
-            background_tasks.add_task(
-                send_vk_async,
-                user_id,
-                "Привет! Здесь ты можешь управлять уведомлениями.",
-                make_vk_keyboard(is_subscribed)
-            )
-
         elif cmd == "vk_sub":
             if not is_subscribed:
                 state["vk_notifications"] = True
