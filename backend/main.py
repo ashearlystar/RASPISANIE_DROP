@@ -31,8 +31,8 @@ def is_telifon_dead(telifon_state):
         return False
     try:
         last_date = date.fromisoformat(last)
-        return (date.today() - last_date).days >= 2
-    except:
+        return (get_today() - last_date).days >= 2
+    except Exception:
         return False
 
 from fastapi import FastAPI, Depends, HTTPException, status, Request
@@ -49,6 +49,14 @@ from database import engine, get_db
 import models
 # Хранилище обработанных VK-событий (защита от дублей при ретраях)
 PROCESSED_VK_EVENTS = set()
+
+from datetime import datetime, timedelta, date
+from zoneinfo import ZoneInfo
+
+APP_TZ = ZoneInfo("Asia/Yekaterinburg")
+
+def get_today() -> date:
+    return datetime.now(APP_TZ).date()
 
 # Для Telegram
 #from teleapp_auth import get_secret_key, parse_webapp_data, validate_webapp_data
@@ -332,6 +340,12 @@ def save_my_state(state: SaveStateSchema, user_id: int = Depends(get_current_use
     user = db.query(models.User).filter(models.User.id == user_id).first()
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
+
+    prev_tele = user.telifon_state or {}
+    merged_tele = dict(state.tele or {})
+    for flag in ("tg_notifications", "vk_notifications"):
+        if flag not in merged_tele and flag in prev_tele:
+            merged_tele[flag] = prev_tele[flag]
     
     user.coins = state.coins
     user.telifon_state = state.tele
@@ -438,7 +452,7 @@ async def telifon_reminder_cron(secret: str = "", db: Session = Depends(get_db))
     if not bot_token and not vk_token:
         return {"status": "skip", "reason": "No tokens configured"}
 
-    today = date.today().isoformat()
+    today = get_today().isoformat()
     users = db.query(models.User).all()
     url = "https://ashearlystar.github.io/RASPISANIE_DROP/"
 

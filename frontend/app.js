@@ -190,7 +190,10 @@ let colCards = [], colFastSpin = false, colCurrentCase = null;
 const COL_N = 70, COL_START = 4, COL_WIN = 58;
 
 let inv = store.get("inv", []), coins = store.get("coins", 100);
-const tele = Object.assign({ coins: 0, last: "", skins: ["default"], skin: "default", name: "" }, store.get("tele", {}));
+const tele = Object.assign(
+  { coins: 0, last: "", skins: ["default"], skin: "default", name: "", tg_notifications: false, vk_notifications: false },
+  store.get("tele", {})
+);
 if (!Array.isArray(tele.skins)) tele.skins = [];
 if (!tele.skins.includes("default")) tele.skins.unshift("default");
 if (!tele.skin) tele.skin = "default";
@@ -1353,7 +1356,7 @@ function renderProfile() {
     } else {
       logoutBtn.style.display = "block"; // Показываем на сайте
     }
-    
+
     const isGuest = localStorage.getItem("is_guest") === "true";
     logoutBtn.textContent = isGuest ? "Войти в аккаунт" : "Выйти из аккаунта";
   }
@@ -1524,6 +1527,8 @@ async function initServerSync() {
       st.name = state.name;
       coins = state.coins;
       Object.assign(tele, state.tele);
+      tele.tg_notifications = Boolean(state.tele?.tg_notifications);
+      tele.vk_notifications = Boolean(state.tele?.vk_notifications);
       rounds = state.rounds;
       collectionDropped = state.collectionDropped;
       st.group = state.group;
