@@ -480,6 +480,7 @@ async def telifon_reminder_cron(secret: str = "", db: Session = Depends(get_db))
                 message_html = f"🍔 <b>{user.name}</b>, твой телифон голоден!\n\nПокорми его полным расписанием, пока он не умер.\n\n👉 <a href='{url}'>Открыть игру</a>"
 
             # Telegram
+            print("CHECK_TG:", user.telegram_id, telifon.get("tg_notifications"))
             if bot_token and user.telegram_id and telifon.get("tg_notifications", False):
                 try:
                     print(f"📤 Sending TG to {user.telegram_id} ({user.name}), dead={is_dead}")
