@@ -1473,7 +1473,7 @@ async function initServerSync() {
       if (tgContainer) {
         // Создаём кнопку вручную (стилизуй под свой дизайн)
         tgContainer.innerHTML = `
-          <a href="https://oauth.telegram.org/auth?client_id=${TELEGRAM_CLIENT_ID}&redirect_uri=${encodeURIComponent(window.location.origin + '/')}&response_type=code&scope=openid profile&state=tg" 
+          <a href="https://oauth.telegram.org/auth?client_id=${TELEGRAM_CLIENT_ID}&redirect_uri=${encodeURIComponent('https://ashearlystar.github.io/RASPISANIE_DROP/')}&response_type=code&scope=openid profile&state=tg" 
             class="btn glass" 
             style="background: #2AABEE; color: white; text-decoration: none; display: flex; align-items: center; justify-content: center; gap: 10px; padding: 0 20px; height: 48px; border-radius: 12px; font-weight: 700;">
             <img src="https://telegram.org/img/t_logo.png" style="width: 24px; height: 24px;" alt="TG">
