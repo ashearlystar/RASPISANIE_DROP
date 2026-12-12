@@ -47,6 +47,8 @@ from fastapi import BackgroundTasks
 # Импорт наших модулей
 from database import engine, get_db
 import models
+# Хранилище обработанных VK-событий (защита от дублей при ретраях)
+PROCESSED_VK_EVENTS = set()
 
 # Для Telegram
 #from teleapp_auth import get_secret_key, parse_webapp_data, validate_webapp_data
@@ -691,6 +693,17 @@ async def vk_webhook(request: Request, background_tasks: BackgroundTasks, db: Se
 
     if body.get("type") == "confirmation":
         return Response(content=os.getenv("VK_CONFIRMATION_CODE", ""), media_type="text/plain")
+
+    # Защита от повторной обработки одного и того же события
+    event_id = body.get("event_id")
+    if event_id:
+        if event_id in PROCESSED_VK_EVENTS:
+            print(f"⏭ Пропускаю дубль события {event_id}")
+            return {"ok": True}
+        PROCESSED_VK_EVENTS.add(event_id)
+        # Ограничиваем размер, чтобы не жрал память
+        if len(PROCESSED_VK_EVENTS) > 1000:
+            PROCESSED_VK_EVENTS.clear()
 
     if body.get("type") == "message_new":
         obj = body["object"]["message"]
