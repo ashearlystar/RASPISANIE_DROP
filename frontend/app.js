@@ -194,6 +194,7 @@ const tele = Object.assign(
   { coins: 0, last: "", skins: ["default"], skin: "default", name: "", tg_notifications: false, vk_notifications: false },
   store.get("tele", {})
 );
+delete tele.last_fed;
 if (!Array.isArray(tele.skins)) tele.skins = [];
 if (!tele.skins.includes("default")) tele.skins.unshift("default");
 if (!tele.skin) tele.skin = "default";
@@ -1527,6 +1528,8 @@ async function initServerSync() {
       st.name = state.name;
       coins = state.coins;
       Object.assign(tele, state.tele);
+      delete tele.last_fed;
+      delete tele.last_fed;
       tele.tg_notifications = Boolean(state.tele?.tg_notifications);
       tele.vk_notifications = Boolean(state.tele?.vk_notifications);
       rounds = state.rounds;

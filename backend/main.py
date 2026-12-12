@@ -353,6 +353,7 @@ def save_my_state(state: SaveStateSchema, user_id: int = Depends(get_current_use
 
     prev_tele = user.telifon_state or {}
     merged_tele = dict(state.tele or {})
+    merged_tele.pop("last_fed", None)
     for flag in ("tg_notifications", "vk_notifications"):
         if flag not in merged_tele and flag in prev_tele:
             merged_tele[flag] = prev_tele[flag]
