@@ -1,3 +1,5 @@
+import hmac
+import hashlib
 import os
 import base64
 from datetime import datetime, timedelta
@@ -96,6 +98,68 @@ import hmac
 import hashlib
 import urllib.parse
 import httpx
+
+@app.post("/api/auth/vk")
+async def auth_vk(request: Request, db: Session = Depends(get_db)):
+    """Авторизация через VK Bridge (для VK Mini Apps)."""
+    vk_secret = os.getenv("VK_SECRET_TOKEN")
+    if not vk_secret:
+        raise HTTPException(status_code=500, detail="VK_SECRET_TOKEN не настроен на сервере")
+        
+    body = await request.json()
+    params = body.get("params")
+    user_info = body.get("user_info")
+    
+    if not params:
+        raise HTTPException(status_code=400, detail="Нет данных от VK")
+        
+    # Извлекаем подпись и удаляем её из словаря
+    received_sign = params.pop("sign", None)
+    if not received_sign:
+        raise HTTPException(status_code=400, detail="Нет подписи VK")
+        
+    # Сортируем ключи
+    sorted_keys = sorted(params.keys())
+    
+    # Собираем строку вида vk_app_id=123&vk_user_id=456
+    query_string = "&".join(f"{k}={params[k]}" for k in sorted_keys)
+    
+    # Считаем HMAC-SHA256 в Base64 URL-safe (как требует VK)
+    import base64
+    secret_key_bytes = vk_secret.encode('utf-8')
+    hmac_digest = hmac.new(secret_key_bytes, query_string.encode('utf-8'), hashlib.sha256).digest()
+    computed_sign = base64.urlsafe_b64encode(hmac_digest).decode('utf-8').rstrip('=')
+    
+    # Сравниваем подписи
+    if computed_sign != received_sign:
+        print(f"❌ VK SIGN MISMATCH! Computed: {computed_sign}, Received: {received_sign}")
+        raise HTTPException(status_code=401, detail="Неверная подпись VK")
+        
+    vk_id = str(params.get("vk_user_id"))
+    
+    # Берём имя из user_info, если он прислан
+    name = f"VK_{vk_id}"
+    if user_info:
+        first_name = user_info.get("first_name", "")
+        last_name = user_info.get("last_name", "")
+        full_name = f"{first_name} {last_name}".strip()
+        if full_name:
+            name = full_name
+
+    # Ищем или создаем пользователя
+    user = db.query(models.User).filter(models.User.vk_id == vk_id).first()
+    if not user:
+        user = models.User(vk_id=vk_id, name=name)
+        db.add(user)
+        db.commit()
+        db.refresh(user)
+    else:
+        if user.name.startswith("VK_") or user.name.startswith("id_"):
+            user.name = name
+            db.commit()
+        
+    token = create_access_token({"user_id": user.id})
+    return {"access_token": token, "token_type": "bearer"}
 
 @app.post("/api/auth/vk-oauth")
 async def auth_vk_oauth(request: Request, db: Session = Depends(get_db)):
