@@ -482,6 +482,7 @@ async def telifon_reminder_cron(secret: str = "", db: Session = Depends(get_db))
             # Telegram
             if bot_token and user.telegram_id and telifon.get("tg_notifications", False):
                 try:
+                    print(f"📤 Sending TG to {user.telegram_id} ({user.name}), dead={is_dead}")
                     r = await client.post(
                         f"https://api.telegram.org/bot{bot_token}/sendMessage",
                         json={
@@ -491,6 +492,7 @@ async def telifon_reminder_cron(secret: str = "", db: Session = Depends(get_db))
                             "disable_web_page_preview": True
                         }
                     )
+                    print(f"📥 TG response for {user.telegram_id}: status={r.status_code}, body={r.text}")
                     if r.status_code == 200 and r.json().get("ok"):
                         sent_tg += 1
                     else:
