@@ -795,10 +795,11 @@ async def vk_webhook(request: Request, background_tasks: BackgroundTasks, db: Se
                 make_vk_keyboard(is_subscribed)
             )
 
-        elif cmd == "vk_sub" or text in ["🔔 Подписаться", "🔔 Подписаться на ВК-уведомления", "🔔 Подписаться на уведомления"]:
-            state["vk_notifications"] = True
-            user.telifon_state = state
-            db.commit()
+        elif cmd == "vk_sub":
+            if not is_subscribed:
+                state["vk_notifications"] = True
+                user.telifon_state = state
+                db.commit()
 
             background_tasks.add_task(
                 send_vk_async,
@@ -807,10 +808,11 @@ async def vk_webhook(request: Request, background_tasks: BackgroundTasks, db: Se
                 make_vk_keyboard(True)
             )
 
-        elif cmd == "vk_unsub" or text in ["🔕 Отписаться", "🔕 Отписаться от ВК-уведомлений", "🔕 Отписаться от уведомлений"]:
-            state["vk_notifications"] = False
-            user.telifon_state = state
-            db.commit()
+        elif cmd == "vk_unsub":
+            if is_subscribed:
+                state["vk_notifications"] = False
+                user.telifon_state = state
+                db.commit()
 
             background_tasks.add_task(
                 send_vk_async,
