@@ -1,3 +1,8 @@
+console.log("🚀 APP.JS ЗАГРУЖЕН");
+console.log("🌐 ТЕКУЩИЙ URL:", window.location.href);
+console.log("🔌 VK BRIDGE:", typeof window.vkBridge);
+console.log("📦 VK ID SDK:", typeof window.VKIDSDK);
+
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 
 const API_URL = "https://raspisanie-drop.onrender.com/api";
