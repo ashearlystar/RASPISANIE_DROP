@@ -1453,6 +1453,7 @@ async function initServerSync() {
                   authToken = resData.access_token;
                   localStorage.setItem("auth_token", authToken);
                   localStorage.setItem("is_guest", "false");
+                  localStorage.setItem("auth_method", "vk");
                   document.getElementById("loginModal").style.display = "none";
                   initServerSync();
                 } else {
@@ -1969,6 +1970,7 @@ async function loginWithVK() {
       authToken = data.access_token;
       localStorage.setItem("auth_token", authToken);
       localStorage.setItem("is_guest", "false");
+      localStorage.setItem("auth_method", "vk");
       document.getElementById("loginModal").style.display = "none";
       initServerSync();
     } else {
@@ -1993,6 +1995,7 @@ window.onTelegramAuth = async function (user) {
       authToken = data.access_token;
       localStorage.setItem("auth_token", authToken);
       localStorage.setItem("is_guest", "false");
+      localStorage.setItem("auth_method", "telegram");
       document.getElementById("loginModal").style.display = "none";
       initServerSync(); // Загружаем прогресс
     }
@@ -2018,6 +2021,7 @@ document.getElementById("guestLoginBtn").onclick = async () => {
     authToken = data.access_token;
     localStorage.setItem("auth_token", authToken);
     localStorage.setItem("is_guest", "true");
+    localStorage.setItem("auth_method", "guest");
     // Прячем модалку входа
     document.getElementById("loginModal").style.display = "none";
 
