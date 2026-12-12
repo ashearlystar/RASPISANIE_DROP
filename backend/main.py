@@ -729,13 +729,15 @@ def make_vk_keyboard(is_subscribed: bool):
         ]
     }
 
+import asyncio
 import json
 import os
 import random
 import time
 from datetime import datetime, timedelta, timezone
 
-from fastapi import BackgroundTasks, Depends, Request, Response
+import httpx
+from fastapi import Depends, Request, Response
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -768,23 +770,28 @@ def _claim_vk_event(db: Session, dedup_key: str) -> bool:
         return False
 
 
-def send_vk_async(user_id, message, keyboard=None):
+async def send_vk_async(user_id: int, message: str, keyboard: dict | None = None) -> None:
     token = os.getenv("VK_COMMUNITY_TOKEN")
     if not token:
         print(f"❌ VK send error for {user_id}: VK_COMMUNITY_TOKEN is not set")
         return
 
+    payload = {
+        "user_id": user_id,
+        "message": message,
+        "random_id": random.randint(1, 2**31 - 1),
+        "access_token": token,
+        "v": "5.199",
+    }
+    if keyboard:
+        payload["keyboard"] = json.dumps(keyboard, ensure_ascii=False)
+
     try:
-        vk_session = vk_api.VkApi(token=token)
-        vk = vk_session.get_api()
-        params = {
-            "user_id": user_id,
-            "message": message,
-            "random_id": random.randint(1, 2**31 - 1),
-        }
-        if keyboard:
-            params["keyboard"] = json.dumps(keyboard, ensure_ascii=False)
-        vk.messages.send(**params)
+        async with httpx.AsyncClient(timeout=5.0) as client:
+            resp = await client.post("https://api.vk.com/method/messages.send", data=payload)
+            data = resp.json()
+            if "error" in data:
+                print(f"❌ VK API error for {user_id}: {data['error']}")
     except Exception as e:
         print(f"❌ VK send error for {user_id}: {e}")
 
@@ -792,7 +799,6 @@ def send_vk_async(user_id, message, keyboard=None):
 @app.post("/api/webhook/vk")
 async def vk_webhook(
     request: Request,
-    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
 ):
     try:
@@ -856,11 +862,12 @@ async def vk_webhook(
 
     try:
         if vk_command == "start" or text_lower.startswith("/start") or text_lower == "начать":
-            background_tasks.add_task(
-                send_vk_async,
-                user_id,
-                "Привет! Здесь ты можешь управлять уведомлениями.",
-                make_vk_keyboard(is_subscribed),
+            asyncio.create_task(
+                send_vk_async(
+                    user_id,
+                    "Привет! Здесь ты можешь управлять уведомлениями.",
+                    make_vk_keyboard(is_subscribed),
+                )
             )
 
         elif cmd == "vk_sub":
@@ -868,18 +875,20 @@ async def vk_webhook(
                 state["vk_notifications"] = True
                 user.telifon_state = state
                 db.commit()
-                background_tasks.add_task(
-                    send_vk_async,
-                    user_id,
-                    "✅ Вы успешно подписались на уведомления в ВК!",
-                    make_vk_keyboard(True),
+                asyncio.create_task(
+                    send_vk_async(
+                        user_id,
+                        "✅ Вы успешно подписались на уведомления в ВК!",
+                        make_vk_keyboard(True),
+                    )
                 )
             else:
-                background_tasks.add_task(
-                    send_vk_async,
-                    user_id,
-                    "🔔 Уведомления в ВК уже включены.",
-                    make_vk_keyboard(True),
+                asyncio.create_task(
+                    send_vk_async(
+                        user_id,
+                        "🔔 Уведомления в ВК уже включены.",
+                        make_vk_keyboard(True),
+                    )
                 )
 
         elif cmd == "vk_unsub":
@@ -887,18 +896,20 @@ async def vk_webhook(
                 state["vk_notifications"] = False
                 user.telifon_state = state
                 db.commit()
-                background_tasks.add_task(
-                    send_vk_async,
-                    user_id,
-                    "🔕 Вы отписались от уведомлений в ВК.",
-                    make_vk_keyboard(False),
+                asyncio.create_task(
+                    send_vk_async(
+                        user_id,
+                        "🔕 Вы отписались от уведомлений в ВК.",
+                        make_vk_keyboard(False),
+                    )
                 )
             else:
-                background_tasks.add_task(
-                    send_vk_async,
-                    user_id,
-                    "🔕 Уведомления в ВК уже отключены.",
-                    make_vk_keyboard(False),
+                asyncio.create_task(
+                    send_vk_async(
+                        user_id,
+                        "🔕 Уведомления в ВК уже отключены.",
+                        make_vk_keyboard(False),
+                    )
                 )
     except Exception as e:
         db.rollback()
