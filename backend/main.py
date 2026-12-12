@@ -770,13 +770,24 @@ async def vk_webhook(request: Request, background_tasks: BackgroundTasks, db: Se
 
         raw_payload = obj.get("payload")
         cmd = None
+        vk_command = None  # Добавили для системных кнопок ВК
         if raw_payload:
             try:
                 parsed = json.loads(raw_payload) if isinstance(raw_payload, str) else raw_payload
                 if isinstance(parsed, dict):
                     cmd = parsed.get("cmd")
+                    vk_command = parsed.get("command")  # Например, {"command": "start"}
             except Exception:
-                cmd = None
+                pass
+
+        # Ловим старт по команде ВК, /start или слову "начать" в любом регистре
+        if vk_command == "start" or text.lower().startswith("/start") or "начать" in text.lower():
+            background_tasks.add_task(
+                send_vk_async,
+                user_id,
+                "Привет! Здесь ты можешь управлять уведомлениями.",
+                make_vk_keyboard(is_subscribed)
+            )
 
         print(f"📩 VK msg from {user_id}: text={text!r}, cmd={cmd!r}, dedup={dedup_key}")
 
