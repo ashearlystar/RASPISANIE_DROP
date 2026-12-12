@@ -852,7 +852,10 @@ async def vk_webhook(
         except Exception:
             pass
 
+    t0 = time.monotonic()
     user = db.query(models.User).filter(models.User.vk_id == str(user_id)).first()
+    print(f"⏱ VK db lookup: {time.monotonic() - t0:.2f}s")
+
     if not user:
         return {"ok": True}
 
