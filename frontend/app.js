@@ -1352,7 +1352,7 @@ async function initServerSync() {
     // Если state === 'tg', значит это возврат от Telegram
     if (state === 'tg') {
       try {
-        const redirectUri = window.location.origin + "/";
+        const redirectUri = window.location.href.split('?')[0];
         const res = await fetch(`${API_URL}/auth/telegram-oidc`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -1375,7 +1375,7 @@ async function initServerSync() {
     // Иначе это возврат от VK ID (у VK нет state="tg")
     else {
       try {
-        const redirectUri = window.location.origin + "/";
+        const redirectUri = window.location.href.split('?')[0];
         const res = await fetch(`${API_URL}/auth/vk-oauth`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -1427,7 +1427,7 @@ async function initServerSync() {
         const VKID = window.VKIDSDK;
         VKID.Config.init({
           app: 54956873,
-          redirectUrl: 'https://raspisanie-drop-web-main.vercel.app/',
+          redirectUrl: 'https://ashearlystar.github.io/RASPISANIE_DROP/',
           responseMode: 'callback',
           source: 'lowcode',
           scope: 'vkid.personal_info',
