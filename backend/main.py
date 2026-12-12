@@ -745,6 +745,29 @@ def send_vk_async(user_id, message, keyboard=None):
     except Exception as e:
         print(f"VK send error for {user_id}: {e}")
 
+import time
+from datetime import datetime, timedelta, timezone
+from sqlalchemy.exc import IntegrityError
+
+MAX_VK_EVENT_AGE_SEC = 45
+
+
+def _claim_vk_event(db: Session, dedup_key: str) -> bool:
+    """Возвращает True, если событие ещё не обрабатывалось и успешно закреплено в БД."""
+    # Периодическая лёгкая очистка событий старше 24 часов
+    if random.randint(1, 50) == 1:
+        cutoff = datetime.now(timezone.utc) - timedelta(hours=24)
+        db.query(models.VkProcessedEvent).filter(models.VkProcessedEvent.created_at < cutoff).delete()
+        db.commit()
+
+    try:
+        db.add(models.VkProcessedEvent(dedup_key=dedup_key))
+        db.commit()
+        return True
+    except IntegrityError:
+        db.rollback()
+        return False
+
 
 @app.post("/api/webhook/vk")
 async def vk_webhook(request: Request, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
@@ -757,17 +780,34 @@ async def vk_webhook(request: Request, background_tasks: BackgroundTasks, db: Se
         obj = body.get("object", {}).get("message", {})
         user_id = obj.get("from_id")
         msg_id = obj.get("id")
+        msg_date = obj.get("date")
         text = (obj.get("text") or "").strip()
 
-        # Надёжная дедупликация: по event_id, а если его нет — по (from_id, message_id)
+        if not user_id:
+            return {"ok": True}
+
+        # 1. Отсекаем запоздалые доставки и очередь после рестарта/лаги
+        if isinstance(msg_date, (int, float)) and (time.time() - msg_date) > MAX_VK_EVENT_AGE_SEC:
+            print(f"🕰 Пропускаю устаревшее VK событие (age={time.time() - msg_date:.0f}s) от {user_id}")
+            return {"ok": True}
+
+        # 2. Дедупликация в БД (переживает рестарты и несколько воркеров)
         dedup_key = body.get("event_id") or f"msg:{user_id}:{msg_id}"
-        if dedup_key in PROCESSED_VK_EVENTS:
+        if not _claim_vk_event(db, dedup_key):
             print(f"⏭ Пропускаю дубль VK события {dedup_key}")
             return {"ok": True}
-        PROCESSED_VK_EVENTS.add(dedup_key)
-        if len(PROCESSED_VK_EVENTS) > 1000:
-            PROCESSED_VK_EVENTS.clear()
 
+        raw_payload = obj.get("payload")
+        cmd = None
+        vk_command = None
+        if raw_payload:
+            try:
+                parsed = json.loads(raw_payload) if isinstance(raw_payload, str) else raw_payload
+                if isinstance(parsed, dict):
+                    cmd = parsed.get("cmd")
+                    vk_command = parsed.get("command")
+            except Exception:
+                pass
 
         user = db.query(models.User).filter(models.User.vk_id == str(user_id)).first()
         if not user:
@@ -776,22 +816,7 @@ async def vk_webhook(request: Request, background_tasks: BackgroundTasks, db: Se
         state = dict(user.telifon_state) if user.telifon_state else {}
         is_subscribed = bool(state.get("vk_notifications", False))
 
-        raw_payload = obj.get("payload")
-        cmd = None
-        vk_command = None  # Добавили для системных кнопок ВК
-        if raw_payload:
-            try:
-                parsed = json.loads(raw_payload) if isinstance(raw_payload, str) else raw_payload
-                if isinstance(parsed, dict):
-                    cmd = parsed.get("cmd")
-                    vk_command = parsed.get("command")  # Например, {"command": "start"}
-            except Exception:
-                pass
-
-        print(f"📩 VK msg from {user_id}: text={text!r}, cmd={cmd!r}, dedup={dedup_key}")
-
-        # Ловим старт по команде ВК, /start или слову "начать" в любом регистре
-        if vk_command == "start" or text.lower().startswith("/start") or "начать" in text.lower():
+        if vk_command == "start" or text.lower().startswith("/start") or text.lower() == "начать":
             background_tasks.add_task(
                 send_vk_async,
                 user_id,
@@ -804,26 +829,38 @@ async def vk_webhook(request: Request, background_tasks: BackgroundTasks, db: Se
                 state["vk_notifications"] = True
                 user.telifon_state = state
                 db.commit()
-
-            background_tasks.add_task(
-                send_vk_async,
-                user_id,
-                "✅ Вы успешно подписались на уведомления в ВК!",
-                make_vk_keyboard(True)
-            )
+                background_tasks.add_task(
+                    send_vk_async,
+                    user_id,
+                    "✅ Вы успешно подписались на уведомления в ВК!",
+                    make_vk_keyboard(True)
+                )
+            else:
+                background_tasks.add_task(
+                    send_vk_async,
+                    user_id,
+                    "🔔 Уведомления в ВК уже включены.",
+                    make_vk_keyboard(True)
+                )
 
         elif cmd == "vk_unsub":
             if is_subscribed:
                 state["vk_notifications"] = False
                 user.telifon_state = state
                 db.commit()
-
-            background_tasks.add_task(
-                send_vk_async,
-                user_id,
-                "🔕 Вы отписались от уведомлений в ВК.",
-                make_vk_keyboard(False)
-            )
+                background_tasks.add_task(
+                    send_vk_async,
+                    user_id,
+                    "🔕 Вы отписались от уведомлений в ВК.",
+                    make_vk_keyboard(False)
+                )
+            else:
+                background_tasks.add_task(
+                    send_vk_async,
+                    user_id,
+                    "🔕 Уведомления в ВК уже отключены.",
+                    make_vk_keyboard(False)
+                )
 
     return {"ok": True}
 

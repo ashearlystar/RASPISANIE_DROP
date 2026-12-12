@@ -64,3 +64,12 @@ class HistoryLog(Base):
     timestamp = Column(DateTime(timezone=True), server_default=func.now())
 
     owner = relationship("User", back_populates="history")
+
+from sqlalchemy import Column, Integer, String, DateTime, func
+
+class VkProcessedEvent(Base):
+    __tablename__ = "vk_processed_events"
+
+    id = Column(Integer, primary_key=True, index=True)
+    dedup_key = Column(String(128), unique=True, nullable=False, index=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
