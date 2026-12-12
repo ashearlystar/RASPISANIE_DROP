@@ -1352,7 +1352,7 @@ async function initServerSync() {
     // Если state === 'tg', значит это возврат от Telegram
     if (state === 'tg') {
       try {
-        const redirectUri = window.location.href.split('?')[0];
+        const redirectUri = 'https://ashearlystar.github.io/RASPISANIE_DROP/';
         const res = await fetch(`${API_URL}/auth/telegram-oidc`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -1418,7 +1418,7 @@ async function initServerSync() {
         }
       }, 1000);
     } else {
-      // === РЕЖИМ ОБЫЧНОГО БРАУЗЕРА (САЙТ VERCEL) ===
+      // === РЕЖИМ ОБЫЧНОГО БРАУЗЕРА (САЙТ GITHUB PAGES) ===
       document.getElementById("vk-id-container").style.display = "flex";
       document.getElementById("tg-login-container").style.display = "flex";
 
