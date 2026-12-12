@@ -6,6 +6,15 @@ console.log("📦 VK ID SDK:", typeof window.VKIDSDK);
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 
 const API_URL = "https://raspisanie-drop.onrender.com/api";
+// Ранняя инициализация VK Mini Apps
+const isVKMiniApp = new URLSearchParams(location.search).has("vk_app_id");
+
+const vkInitPromise = isVKMiniApp && window.vkBridge
+  ? window.vkBridge.send("VKWebAppInit")
+      .then(() => console.log("✅ VK Bridge initialized"))
+      .catch(err => console.error("❌ VK Bridge init error:", err))
+  : Promise.resolve();
+
 const TELEGRAM_CLIENT_ID = "9202983697";
 let currentUserId = null;
 let currentMode = localStorage.getItem("app_mode") || "game";
@@ -1421,14 +1430,9 @@ async function initServerSync() {
       // Внутри VK Mini App
       document.getElementById("vk-id-container").style.display = "none";
       document.getElementById("tg-login-container").style.display = "none";
-      setTimeout(async () => {
-        if (window.vkBridge) {
-          try {
-            await vkBridge.send('VKWebAppInit');
-            loginWithVK();
-          } catch (e) { console.error("VK Init Error:", e); }
-        }
-      }, 1000);
+      if (window.vkBridge) {
+        loginWithVK();
+      }
     } else {
       // === РЕЖИМ ОБЫЧНОГО БРАУЗЕРА (САЙТ GITHUB PAGES) ===
       document.getElementById("vk-id-container").style.display = "flex";
@@ -1964,7 +1968,7 @@ $("#adModal").onclick = (e) => {
 // === VK AUTH ===
 async function loginWithVK() {
   try {
-    await vkBridge.send('VKWebAppInit');
+    await vkInitPromise;
     const launchParams = await vkBridge.send('VKWebAppGetLaunchParams');
 
     // Дополнительно запрашиваем данные пользователя (имя, фамилию)
