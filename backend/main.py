@@ -776,3 +776,21 @@ async def vk_webhook(request: Request, background_tasks: BackgroundTasks, db: Se
 @app.get("/api/ping")
 def ping():
     return {"status": "ok"}
+
+@app.get("/api/admin/migrate-flags")
+def migrate_flags(secret: str = "", db: Session = Depends(get_db)):
+    if CRON_SECRET and secret != CRON_SECRET:
+        raise HTTPException(status_code=403)
+    users = db.query(models.User).all()
+    count = 0
+    for user in users:
+        if user.telifon_state and user.telifon_state.get("notifications_enabled"):
+            state = dict(user.telifon_state)
+            if user.telegram_id:
+                state["tg_notifications"] = True
+            if user.vk_id:
+                state["vk_notifications"] = True
+            user.telifon_state = state
+            count += 1
+    db.commit()
+    return {"migrated": count}
