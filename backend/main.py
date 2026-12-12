@@ -772,3 +772,7 @@ async def vk_webhook(request: Request, background_tasks: BackgroundTasks, db: Se
             )
 
     return {"ok": True}
+
+@app.get("/api/ping")
+def ping():
+    return {"status": "ok"}
