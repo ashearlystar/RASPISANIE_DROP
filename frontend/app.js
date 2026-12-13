@@ -1523,6 +1523,7 @@ async function initServerSync() {
 
   // 2. Если токена нет — показываем экран входа
   if (!authToken) {
+    setSyncLoading(false);
     document.getElementById("loginModal").style.display = "grid";
 
     console.log("VK DEBUG:", {
