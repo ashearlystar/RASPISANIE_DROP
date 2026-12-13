@@ -1813,11 +1813,21 @@ async function initServerSync() {
     // Иначе это возврат от VK ID (у VK нет state="tg")
     else {
       try {
-        const redirectUri = window.location.href.split('?')[0];
+        const deviceId = urlParams.get("device_id") || "";
+        const savedVerifier =
+          sessionStorage.getItem("vkid_code_verifier") ||
+          localStorage.getItem("vkid_code_verifier") ||
+          "";
+        const redirectUri = window.location.origin + window.location.pathname;
         const res = await fetch(`${API_URL}/auth/vk-oauth`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ code: code, redirect_uri: redirectUri })
+          body: JSON.stringify({
+            code,
+            redirect_uri: redirectUri,
+            ...(deviceId ? { device_id: deviceId } : {}),
+            ...(savedVerifier ? { code_verifier: savedVerifier } : {})
+          })
         });
         const data = await res.json();
         if (res.ok) {

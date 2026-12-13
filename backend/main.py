@@ -213,18 +213,56 @@ async def auth_vk(request: Request, db: Session = Depends(get_db)):
 async def auth_vk_oauth(request: Request, db: Session = Depends(get_db)):
     body = await request.json()
     access_token_vk = body.get("access_token")
-    vk_id = str(body.get("user_id"))
-    
+    vk_id = str(body.get("user_id")) if body.get("user_id") is not None else ""
+    code = body.get("code")
+    redirect_uri = body.get("redirect_uri")
+    device_id = body.get("device_id")
+    code_verifier = body.get("code_verifier")
+
+    vk_app_id = os.getenv("VK_APP_ID")  # Твой ID 54956873
+
+    if (not access_token_vk or not vk_id) and code:
+        if not vk_app_id or not redirect_uri:
+            raise HTTPException(status_code=400, detail="Не настроен VK_APP_ID или отсутствует redirect_uri")
+
+        token_payload = {
+            "grant_type": "authorization_code",
+            "code": code,
+            "client_id": str(vk_app_id),
+            "redirect_uri": redirect_uri,
+        }
+        if device_id:
+            token_payload["device_id"] = str(device_id)
+        if code_verifier:
+            token_payload["code_verifier"] = str(code_verifier)
+
+        try:
+            async with httpx.AsyncClient(timeout=10) as client:
+                auth_resp = await client.post("https://id.vk.com/oauth2/auth", data=token_payload)
+                auth_data = auth_resp.json()
+        except Exception as e:
+            print(f"❌ VK code exchange error: {e}")
+            raise HTTPException(status_code=502, detail="Ошибка запроса к VK ID при обмене кода")
+
+        if auth_resp.status_code != 200 or auth_data.get("error") or not auth_data.get("access_token"):
+            print(f"❌ VK token exchange failed: {auth_data}")
+            raise HTTPException(
+                status_code=401,
+                detail=auth_data.get("error_description") or "Не удалось обменять код авторизации VK"
+            )
+
+        access_token_vk = auth_data.get("access_token")
+        if not vk_id and auth_data.get("user_id") is not None:
+            vk_id = str(auth_data.get("user_id"))
+
     if not access_token_vk or not vk_id:
         raise HTTPException(status_code=400, detail="Нет токена или ID от VK")
-        
+
     name = f"VK_{vk_id}"
-    
-    # Запрашиваем имя через НОВЫЙ API от VK ID
-    vk_app_id = os.getenv("VK_APP_ID") # Твой ID 54956873
-    
+
+    # Запрашиваем имя через API VK ID
     try:
-        async with httpx.AsyncClient() as client:
+        async with httpx.AsyncClient(timeout=10) as client:
             user_resp = await client.post(
                 "https://id.vk.com/oauth2/user_info",
                 data={
@@ -233,8 +271,8 @@ async def auth_vk_oauth(request: Request, db: Session = Depends(get_db)):
                 }
             )
             user_data = user_resp.json()
-            print(f"Ответ от VK ID: {user_data}") # Для отладки
-            
+            print(f"Ответ от VK ID: {user_data}")
+
             if "user" in user_data:
                 u = user_data["user"]
                 full_name = f"{u.get('first_name', '')} {u.get('last_name', '')}".strip()
@@ -251,11 +289,10 @@ async def auth_vk_oauth(request: Request, db: Session = Depends(get_db)):
         db.commit()
         db.refresh(user)
     else:
-        # Обновляем дефолтное имя на реальное, если оно было VK_id
         if user.name.startswith("VK_") or user.name.startswith("id_"):
             user.name = name
             db.commit()
-            
+
     token = create_access_token({"user_id": user.id})
     return {"access_token": token, "token_type": "bearer"}
 
@@ -407,7 +444,13 @@ def save_my_state(
             server_rounds[r_key] = r_val
     user.rounds_state = server_rounds
     flag_modified(user, "rounds_state")
-    user.collection_dropped = state.collectionDropped
+    server_dropped = copy.deepcopy(user.collection_dropped or {})
+    client_dropped = copy.deepcopy(state.collectionDropped or {})
+    for c_key, c_val in client_dropped.items():
+        if c_key not in server_dropped:
+            server_dropped[c_key] = c_val
+    user.collection_dropped = server_dropped
+    flag_modified(user, "collection_dropped")
     user.group_name = state.group
     user.history_state = state.history
 
@@ -928,6 +971,7 @@ async def vk_webhook(
             if not is_subscribed:
                 state["vk_notifications"] = True
                 user.telifon_state = state
+                flag_modified(user, "telifon_state")
                 db.commit()
                 asyncio.create_task(
                     send_vk_async(
@@ -949,6 +993,7 @@ async def vk_webhook(
             if is_subscribed:
                 state["vk_notifications"] = False
                 user.telifon_state = state
+                flag_modified(user, "telifon_state")
                 db.commit()
                 asyncio.create_task(
                     send_vk_async(
