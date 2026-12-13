@@ -877,11 +877,25 @@ async function sellAllInventory() {
   );
   if (!ok) return;
 
-  coins += total;
-  inv = [];
-  save({ forceInv: true });
-  renderInv();
-  renderCases();
+  try {
+    const res = await apiFetch("/actions/inventory", {
+      method: "POST",
+      body: JSON.stringify({ action: "sell_all" })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      return alert(data.detail || "Не удалось продать инвентарь");
+    }
+    if (typeof data.coins === "number") {
+      coins = data.coins;
+      syncCoinsUI();
+    }
+    await refreshServerInventoryAndState();
+    renderInv();
+    renderCases();
+  } catch (err) {
+    console.error("Ошибка продажи всего инвентаря:", err);
+  }
 }
 
 function renderInv() {
@@ -944,23 +958,46 @@ async function itemMenu(it) {
   }
 
   const a = await choose(label(it) + (it.x ? " · зашифровано" : ""), opts);
+  if (!a) return;
   if (a === "view") return viewItem(it);
-  if (a === "unlock") {
-    if (coins < UNLOCK_COST) return choose(`Не хватает шышиш: нужно ${UNLOCK_COST}, у тебя ${coins}`, []);
-    coins -= UNLOCK_COST; take(it); const open = { ...it }; delete open.x; inv.push(open); save(); renderInv(); return viewItem(open);
+
+  if (a === "unlock" && coins < UNLOCK_COST) {
+    return choose(`Не хватает шышиш: нужно ${UNLOCK_COST}, у тебя ${coins}`, []);
   }
-  if (a === "asm") { need.forEach(p => take({ ...it, p })); inv.push({ ...it, p: 3 }); }
-  if (a === "sell") { take(it); coins += unitPrice; }
   if (a === "sell_stack") {
     const ok = await choose(
       `Продать все копии «${label(it)}» (×${stackCount}) за ${stackTotal} шышиш?`,
       [{ html: `<span style="color:#64e6a8">Подтвердить продажу за ${stackTotal} шышиш</span>`, val: true }]
     );
     if (!ok) return;
-    take(it, stackCount);
-    coins += stackTotal;
   }
-  save(); renderInv(); renderCases();
+
+  const actionMap = { unlock: "unlock", asm: "assemble", sell: "sell", sell_stack: "sell_stack" };
+  try {
+    const res = await apiFetch("/actions/inventory", {
+      method: "POST",
+      body: JSON.stringify({
+        action: actionMap[a],
+        item: { g: it.g, d: it.d, r: it.r, p: it.p, x: !!it.x }
+      })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      return choose(data.detail || "Не удалось выполнить действие", []);
+    }
+    if (typeof data.coins === "number") {
+      coins = data.coins;
+      syncCoinsUI();
+    }
+    await refreshServerInventoryAndState();
+    renderInv();
+    renderCases();
+    if (a === "unlock" && data.item) {
+      return viewItem(data.item);
+    }
+  } catch (err) {
+    console.error("Ошибка действия с предметом:", err);
+  }
 }
 /* ================= UPGRADER ================= */
 let upSrc = null, upDst = null, upBusy = false;
@@ -1045,17 +1082,41 @@ $("#upGo").onclick = async () => {
   const tr = R(upSrc.d, deptForGroup(upSrc.g).id).rar[upDst];
   if (upSrc.r === "legendary" && tr === "legendary") return setMsg("#upMsg", "warning", "Legendary → Legendary нельзя", "✕");
   upBusy = true; upLastMsg = ""; $("#upMsg").innerHTML = "";
-  const c = upChance(upSrc.r, tr), roll = Math.random(), src = upSrc, dst = upDst;
-  take(src); save();
-  await spinWheel(roll);
-  const ok = roll < c;
-  if (ok) inv.push({ g: dst, d: src.d, r: tr, p: 3 });
-  save();
-  upLastMsg = ok
-    ? `<span class="msg-badge success"><span class="msg-icon">✦</span>Успех! Расписание в инвентаре</span>`
-    : `<span class="msg-badge fail"><span class="msg-icon">✕</span>Неудача — расписание сгорело</span>`;
-  $("#upMsg").innerHTML = upLastMsg;
-  upSrc = upDst = null; upBusy = false; paintUp();
+
+  const src = upSrc, dst = upDst;
+  try {
+    const res = await apiFetch("/actions/upgrade", {
+      method: "POST",
+      body: JSON.stringify({
+        src: { g: src.g, d: src.d, r: src.r, p: src.p, x: !!src.x },
+        dst_group: dst
+      })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setMsg("#upMsg", "warning", data.detail || "Не удалось провести апгрейд", "!", 3000);
+      upBusy = false;
+      return;
+    }
+
+    const c = typeof data.chance === "number" ? data.chance : upChance(src.r, tr);
+    const roll = typeof data.roll === "number" ? data.roll : Math.random();
+    const ok = Boolean(data.success);
+
+    await spinWheel(roll);
+    await refreshServerInventoryAndState();
+    renderCases();
+
+    upLastMsg = ok
+      ? `<span class="msg-badge success"><span class="msg-icon">✦</span>Успех! Расписание в инвентаре</span>`
+      : `<span class="msg-badge fail"><span class="msg-icon">✕</span>Неудача — расписание сгорело</span>`;
+    $("#upMsg").innerHTML = upLastMsg;
+  } catch (err) {
+    console.error("Ошибка апгрейда:", err);
+    setMsg("#upMsg", "warning", "Ошибка сети при апгрейде", "!", 3000);
+  } finally {
+    upSrc = upDst = null; upBusy = false; paintUp();
+  }
 };
 /* ================= CONTRACTS ================= */
 let ctSel = null, signed = false, drawing = false;
@@ -1091,13 +1152,31 @@ sig.onpointermove = e => {
 };
 sig.onpointerup = sig.onpointercancel = () => drawing = false;
 $("#sigClear").onclick = clearSig;
-$("#ctGo").onclick = () => {
+$("#ctGo").onclick = async () => {
   if (!ctSel) return setMsg("#ctMsg", "warning", "Сначала выбери расписания", "!");
   if (!signed) return setMsg("#ctMsg", "warning", "Поставь подпись — хотя бы точку", "!");
-  take(ctSel, 10);
-  const it = { g: ctSel.g, d: rnd(DAYS.length), r: NEXT[ctSel.r], p: 3 };
-  inv.push(it); save(); resetCt();
-  $("#ctMsg").innerHTML = `<span class="msg-badge reward"><span class="msg-icon">✦</span>Получено: <b style="color:${COL[it.r]}">${esc(label(it))} (${RN[it.r]})</b></span>`;
+
+  try {
+    const res = await apiFetch("/actions/contract", {
+      method: "POST",
+      body: JSON.stringify({
+        item: { g: ctSel.g, d: ctSel.d, r: ctSel.r, p: ctSel.p, x: !!ctSel.x }
+      })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      return setMsg("#ctMsg", "warning", data.detail || "Не удалось подписать контракт", "!", 3000);
+    }
+
+    const it = data.item;
+    await refreshServerInventoryAndState();
+    renderCases();
+    resetCt();
+    $("#ctMsg").innerHTML = `<span class="msg-badge reward"><span class="msg-icon">✦</span>Получено: <b style="color:${COL[it.r]}">${esc(label(it))} (${RN[it.r]})</b></span>`;
+  } catch (err) {
+    console.error("Ошибка контракта:", err);
+    setMsg("#ctMsg", "warning", "Ошибка сети при подписании контракта", "!", 3000);
+  }
 };
 let seq = "";
 addEventListener("keydown", e => {
@@ -1173,6 +1252,32 @@ function renderSkinInventory() {
   $("#skinSortBy").onchange = e => { skinFilters.sort = e.target.value; renderSkinInventory(); };
   $("#skinSortReverse").onclick = () => { skinFilters.reverse = !skinFilters.reverse; renderSkinInventory(); };
 }
+
+async function refreshServerInventoryAndState() {
+  const res = await apiFetch("/users/me/state");
+  if (!res.ok) return null;
+  const data = await res.json();
+  if (typeof data.coins === "number") {
+    coins = data.coins;
+    syncCoinsUI();
+  }
+  if (data.tele) {
+    Object.assign(tele, data.tele);
+    delete tele.last_fed;
+    store.set("tele", tele);
+  }
+  if (data.collectionDropped) {
+    collectionDropped = data.collectionDropped;
+    store.set("collectionDropped", collectionDropped);
+  }
+  if (Array.isArray(data.inventory)) {
+    inv = data.inventory;
+    lastSavedInvSig = invSignature(inv);
+    store.set("inv", inv);
+  }
+  return data;
+}
+
 $("#feedBtn").onclick = async () => {
   if (telCheck()) return setMsg("#telMsg", "warning", "Телифон умер. Сначала воскреси его", "✕");
   if (tele.last === today()) return setMsg("#telMsg", "info", "Телифон уже сыт. Возвращайся завтра", "✦", 3000);
@@ -1180,20 +1285,34 @@ $("#feedBtn").onclick = async () => {
   if (!l.length) return setMsg("#telMsg", "warning", "Нужно полное читаемое расписание — собери или расшифруй в инвентаре", "!");
   const v = await choose("Чем кормим телифон?", l.map(e => ({ html: optHTML(e.it, e.n), val: e.it })));
   if (!v) return;
-  // НОВАЯ ЛОГИКА:
-  take(v);
-  const reward = FEED_REWARDS[v.r] || 1;
-  tele.coins += reward;
-  tele.last = today();
-  save();
-  renderTele();
 
-  // Красиво склоняем слово "телифокоин" в зависимости от числа
-  let word = "телифокоинов";
-  if (reward === 1) word = "телифокоин";
-  else if (reward >= 2 && reward <= 4) word = "телифокоина";
+  try {
+    const res = await apiFetch("/actions/feed-telifon", {
+      method: "POST",
+      body: JSON.stringify({ g: v.g, d: v.d, r: v.r, p: v.p, x: !!v.x })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      return setMsg("#telMsg", "warning", data.detail || "Не удалось покормить телифон", "!", 3000);
+    }
 
-  setMsg("#telMsg", "success", `Ням! +${reward} ${word}`, "✦");
+    if (data.tele) {
+      Object.assign(tele, data.tele);
+      store.set("tele", tele);
+    }
+    await refreshServerInventoryAndState();
+    renderTele();
+    if (typeof renderInv === "function") renderInv();
+
+    const reward = data.reward || FEED_REWARDS[v.r] || 1;
+    let word = "телифокоинов";
+    if (reward === 1) word = "телифокоин";
+    else if (reward >= 2 && reward <= 4) word = "телифокоина";
+    setMsg("#telMsg", "success", `Ням! +${reward} ${word}`, "✦");
+  } catch (err) {
+    console.error("Ошибка кормления телифона:", err);
+    setMsg("#telMsg", "warning", "Ошибка сети при кормлении", "!", 3000);
+  }
 };
 function renderCollectionCases() {
   const host = $("#collectionCases");
@@ -1328,50 +1447,70 @@ function spinCollection() {
   })(t0);
 }
 
-function colFinish() {
+async function colFinish() {
   colSpinning = false;
   const reward = colWinner, c = colCurrentCase;
   if (!reward || !c) return;
   if (tele.coins < c.price) return;
-  tele.coins -= c.price;
-  tele.skins.push(reward.id);
 
-  const droppedBefore = collectionDropped[c.id] || [];
-  const wouldBeDropped = [...droppedBefore, reward.id];
-  const commons = c.rewards.filter(r => r.rarity === "common");
-  const wasReset = commons.length > 0 && commons.every(r => wouldBeDropped.includes(r.id));
-  recordColDrop(c.id, reward.id, c.rewards);
+  try {
+    const res = await apiFetch("/actions/open-collection", {
+      method: "POST",
+      body: JSON.stringify({ case_id: c.id })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setMsg("#collectionOpenHint", "warning", data.detail || "Не удалось открыть коллекцию", "!", 3000);
+      const btn = $("#collectionOpenBtn");
+      btn.innerHTML = `<span class="btn-star">✦</span><span class="btn-main">Открыть коллекцию<small>за ${c.price} телифокоинов</small></span>`;
+      btn.disabled = tele.coins < c.price;
+      return;
+    }
 
-  save();
+    const finalReward = collectionSkin(data.reward_id) || reward;
+    const wasReset = Boolean(data.was_reset);
 
-  const lbl = $("#collectionResultLabel");
-  lbl.textContent = `${reward.name} • ${RN[reward.rarity]}`;
-  lbl.style.color = COL[reward.rarity];
+    if (data.tele) {
+      Object.assign(tele, data.tele);
+      store.set("tele", tele);
+    }
+    if (data.collectionDropped) {
+      collectionDropped = data.collectionDropped;
+      store.set("collectionDropped", collectionDropped);
+    }
 
-  $("#collectionResultPanel").innerHTML = `
-  <div class="schedule-meta">
-    <div class="schedule-meta-title">
-      <span class="eyebrow">TELIFON SKIN DROP</span>
-      <strong>${esc(reward.name)}</strong>
-      <small>${esc(c.name)}</small>
-    </div>
-    <div class="wk">${RN[reward.rarity]}</div>
-  </div>
-  <div class="collection-result-visual" style="--c:${COL[reward.rarity]}">
-    <img src="${esc(reward.img)}" alt="">
-  </div>
-  <p class="collection-result-description">${esc(reward.description || "Коллекционный скин для телифона.")}</p>
-  ${wasReset ? `<p class="collection-result-note">✦ Все Common выпали — кейс обновлён</p>` : ""}
-`;
+    const lbl = $("#collectionResultLabel");
+    lbl.textContent = `${finalReward.name} • ${RN[finalReward.rarity]}`;
+    lbl.style.color = COL[finalReward.rarity];
 
-  const btn = $("#collectionOpenBtn");
-  btn.innerHTML = `<span class="btn-star">✦</span><span class="btn-main">Открыть ещё раз<small>за ${c.price} телифокоинов</small></span>`;
-  btn.disabled = tele.coins < c.price;
+    $("#collectionResultPanel").innerHTML = `
+      <div class="schedule-meta">
+        <div class="schedule-meta-title">
+          <span class="eyebrow">TELIFON SKIN DROP</span>
+          <strong>${esc(finalReward.name)}</strong>
+          <small>${esc(c.name)}</small>
+        </div>
+        <div class="wk">${RN[finalReward.rarity]}</div>
+      </div>
+      <div class="collection-result-visual" style="--c:${COL[finalReward.rarity]}">
+        <img src="${esc(finalReward.img)}" alt="">
+      </div>
+      <p class="collection-result-description">${esc(finalReward.description || "Коллекционный скин для телифона.")}</p>
+      ${wasReset ? `<p class="collection-result-note">✦ Все Common выпали — кейс обновлён</p>` : ""}
+    `;
 
-  $("#collectionOpening").classList.remove("active");
-  $("#collectionResult").classList.add("active");
-  renderTele();
-  navigator.vibrate?.([20, 40, 20]);
+    const btn = $("#collectionOpenBtn");
+    btn.innerHTML = `<span class="btn-star">✦</span><span class="btn-main">Открыть ещё раз<small>за ${c.price} телифокоинов</small></span>`;
+    btn.disabled = tele.coins < c.price;
+
+    $("#collectionOpening").classList.remove("active");
+    $("#collectionResult").classList.add("active");
+    renderTele();
+    navigator.vibrate?.([20, 40, 20]);
+  } catch (err) {
+    console.error("Ошибка открытия коллекции:", err);
+    setMsg("#collectionOpenHint", "warning", "Ошибка сети при открытии коллекции", "!", 3000);
+  }
 }
 $("#petNameInput").oninput = e => {
   tele.name = e.target.value.slice(0, 16);
@@ -1444,7 +1583,26 @@ $("#pet").onclick = async e => {
 $("#reviveBtn").onclick = async () => {
   if (coins < REVIVE_COST) return setMsg("#telMsg", "warning", `Нужно ${REVIVE_COST} шышиш, у тебя ${coins}`, "!");
   if (!await choose(`Воскресить телифон за ${REVIVE_COST} шышиш?`, [{ html: "Воскресить", val: 1 }])) return;
-  coins -= REVIVE_COST; tele.last = ""; tele.born = today(); save(); renderTele(); setMsg("#telMsg", "success", "Телифон ожил! Корми его хотя бы раз в день", "✦");
+
+  try {
+    const res = await apiFetch("/actions/revive-telifon", { method: "POST" });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      return setMsg("#telMsg", "warning", data.detail || "Не удалось воскресить телифон", "!", 3000);
+    }
+    if (typeof data.coins === "number") {
+      coins = data.coins;
+      syncCoinsUI();
+    }
+    if (data.tele) {
+      Object.assign(tele, data.tele);
+      store.set("tele", tele);
+    }
+    renderTele();
+    setMsg("#telMsg", "success", "Телифон ожил! Корми его хотя бы раз в день", "✦");
+  } catch (err) {
+    console.error("Ошибка воскрешения телифона:", err);
+  }
 };
 $("#skinGrid").onclick = async e => {
   const b = e.target.closest("[data-id]"); if (!b) return;
@@ -1460,11 +1618,30 @@ $("#skinGrid").onclick = async e => {
     k.description || "Коллекционный скин для телифона.",
     k.img
   );
-  if (a === "use") tele.skin = k.id;
-  if (a === "unequip") tele.skin = "default";
-  if (a === "sell") { tele.skins.splice(tele.skins.indexOf(k.id), 1); coins += SKIN_PRICE; if (tele.skin === k.id && !tele.skins.includes(k.id)) tele.skin = null; }
-  save(); renderTele();
-  if (!tele.skins.includes("default")) tele.skins.unshift("default");
+  if (!a) return;
+
+  try {
+    const res = await apiFetch("/actions/skin-action", {
+      method: "POST",
+      body: JSON.stringify({ skin_id: k.id, action: a })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      return setMsg("#telMsg", "warning", data.detail || "Не удалось выполнить действие со скином", "!", 3000);
+    }
+    if (typeof data.coins === "number") {
+      coins = data.coins;
+      syncCoinsUI();
+    }
+    if (data.tele) {
+      Object.assign(tele, data.tele);
+      store.set("tele", tele);
+    }
+    if (!tele.skins.includes("default")) tele.skins.unshift("default");
+    renderTele();
+  } catch (err) {
+    console.error("Ошибка действия со скином:", err);
+  }
 };
 /* ================= PROFILE ================= */
 function renderProfile() {

@@ -356,8 +356,21 @@ def get_my_state(user_id: int = Depends(get_current_user_id), db: Session = Depe
         "inventory": [{"g": i.group_name, "d": i.day_index, "r": i.rarity, "p": i.part, "x": bool(i.is_locked)} for i in inventory]
     }
 
+SERVER_TELE_KEYS = (
+    "coins",
+    "skins",
+    "skin",
+    "last",
+    "last_ad_claim_ts",
+    "last_tap_ts",
+)
+
 @app.put("/api/users/me/save")
-def save_my_state(state: SaveStateSchema, user_id: int = Depends(get_current_user_id), db: Session = Depends(get_db)):
+def save_my_state(
+    state: SaveStateSchema,
+    user_id: int = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
+):
     user = db.query(models.User).filter(models.User.id == user_id).first()
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
@@ -366,21 +379,17 @@ def save_my_state(state: SaveStateSchema, user_id: int = Depends(get_current_use
     merged_tele = dict(state.tele or {})
     merged_tele.pop("last_fed", None)
 
-    # Защищаем серверные поля внутри telifon_state от подмены через save
-    merged_tele["coins"] = prev_tele.get("coins", 0)
-    for server_key in ("last_ad_claim_ts", "last_tap_ts"):
-        if server_key in prev_tele and server_key not in merged_tele:
-            merged_tele[server_key] = prev_tele[server_key]
+    # Возвращаем серверные поля из БД, чтобы клиент не мог откатить/подменить их через /save
+    for key in SERVER_TELE_KEYS:
+        if key in prev_tele:
+            merged_tele[key] = prev_tele[key]
 
+    # Флаги уведомлений сохраняем, если не пришли явно в запросе
     for flag in ("tg_notifications", "vk_notifications"):
         if flag not in merged_tele and flag in prev_tele:
             merged_tele[flag] = prev_tele[flag]
 
-    # Важно: user.coins = state.coins убираем после переноса трат/начислений на сервер,
-    # а пока защищаем от резкой накрутки (нельзя резко увеличить баланс через save)
-    if state.coins <= (user.coins or 0):
-        user.coins = max(0, state.coins)
-
+    # user.coins намеренно НЕ изменяем из state.coins — только через /api/actions/*
     user.telifon_state = merged_tele
     user.rounds_state = state.rounds
     user.collection_dropped = state.collectionDropped
@@ -388,11 +397,17 @@ def save_my_state(state: SaveStateSchema, user_id: int = Depends(get_current_use
     user.history_state = state.history
 
     if state.inventory is not None:
-        db.query(models.InventoryItem).filter(models.InventoryItem.user_id == user_id).delete(synchronize_session=False)
+        db.query(models.InventoryItem).filter(
+            models.InventoryItem.user_id == user_id
+        ).delete(synchronize_session=False)
         for item in state.inventory:
             new_item = models.InventoryItem(
-                user_id=user_id, group_name=item.g, day_index=item.d,
-                rarity=item.r, part=item.p, is_locked=1 if item.x else 0
+                user_id=user_id,
+                group_name=item.g,
+                day_index=item.d,
+                rarity=item.r,
+                part=item.p,
+                is_locked=1 if item.x else 0,
             )
             db.add(new_item)
 
@@ -1116,3 +1131,732 @@ def _pick_winner(round_obj: dict) -> str:
         if r_val < acc:
             return g
     return pool[-1]
+
+class OpenCaseSchema(BaseModel):
+    day_index: int
+    dept_id: str = "pi-uts"
+
+@app.post("/api/actions/open-case")
+def open_case_action(
+    payload: OpenCaseSchema,
+    user_id: int = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
+):
+    if not (0 <= payload.day_index <= 5):
+        raise HTTPException(status_code=400, detail="Некорректный день недели")
+    dept_id = payload.dept_id if payload.dept_id in DEPARTMENTS else "pi-uts"
+
+    user = db.query(models.User).filter(models.User.id == user_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    if (user.coins or 0) < CASE_PRICE:
+        raise HTTPException(status_code=400, detail="Не хватает шышиш")
+
+    rounds_map = dict(user.rounds_state or {})
+    round_key = f"{dept_id}:{payload.day_index}"
+    cur_round = rounds_map.get(round_key)
+
+    if not isinstance(cur_round, dict) or not cur_round.get("list") or not cur_round.get("rar"):
+        cur_round = _new_round(payload.day_index, dept_id, user.group_name)
+
+    pool = [g for g in cur_round["list"] if g not in cur_round.get("dropped", [])]
+    if not pool:
+        cur_round = _new_round(payload.day_index, dept_id, user.group_name)
+
+    winner = _pick_winner(cur_round)
+    rarity = cur_round["rar"].get(winner, "common")
+    parts_pool = _need_parts(winner, payload.day_index)
+    part = random.choice(parts_pool)
+    is_locked = random.random() < LOCK_CHANCE
+
+    dropped = list(cur_round.get("dropped") or [])
+    if winner not in dropped:
+        dropped.append(winner)
+    cur_round["dropped"] = dropped
+
+    reset_note = ""
+    commons_left = any(
+        cur_round["rar"].get(g) == "common" and g not in dropped
+        for g in cur_round["list"]
+    )
+    if not commons_left:
+        cur_round = _new_round(payload.day_index, dept_id, user.group_name)
+        reset_note = "Все Common выпали — кейс обновлён"
+
+    rounds_map[round_key] = cur_round
+    user.rounds_state = rounds_map
+    user.coins = (user.coins or 0) - CASE_PRICE
+
+    new_item = models.InventoryItem(
+        user_id=user.id,
+        group_name=winner,
+        day_index=payload.day_index,
+        rarity=rarity,
+        part=part,
+        is_locked=1 if is_locked else 0,
+    )
+    db.add(new_item)
+
+    now_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
+    item_dict = {
+        "g": winner,
+        "d": payload.day_index,
+        "r": rarity,
+        "p": part,
+        **({"x": True} if is_locked else {}),
+    }
+    hist = list(user.history_state or [])
+    hist.insert(0, {**item_dict, "t": now_ms})
+    user.history_state = hist[:50]
+
+    db.commit()
+
+    return {
+        "status": "ok",
+        "coins": user.coins,
+        "item": item_dict,
+        "rounds": rounds_map,
+        "history": user.history_state,
+        "resetNote": reset_note,
+    }
+
+FEED_REWARDS = {"common": 1, "rare": 2, "mythic": 6, "legendary": 10}
+SKIN_SELL_PRICE = 40
+REVIVE_COST = 200
+
+COLLECTION_CASES: Dict[str, Dict[str, Any]] = {
+    "halloween-2026": {
+        "price": 7,
+        "rewards": [
+            {"id": "h26-1", "chance": 79},
+            {"id": "h26-2", "chance": 15},
+            {"id": "h26-3", "chance": 5},
+            {"id": "h26-4", "chance": 1},
+        ],
+    },
+    "new-year-2026": {
+        "price": 7,
+        "rewards": [
+            {"id": "ny26-1", "chance": 15},
+            {"id": "ny26-2", "chance": 80},
+            {"id": "ny26-3", "chance": 5},
+        ],
+    },
+    "jobs": {
+        "price": 3,
+        "rewards": [
+            {"id": "jobs-1", "chance": 40},
+            {"id": "jobs-2", "chance": 39},
+            {"id": "jobs-3", "chance": 5},
+            {"id": "jobs-4", "chance": 15},
+            {"id": "jobs-5", "chance": 1},
+        ],
+    },
+    "valentines": {
+        "price": 3,
+        "rewards": [
+            {"id": "val-1", "chance": 15},
+            {"id": "val-2", "chance": 15},
+            {"id": "val-3", "chance": 32},
+            {"id": "val-4", "chance": 15},
+            {"id": "val-5", "chance": 10},
+            {"id": "val-6", "chance": 10},
+            {"id": "val-7", "chance": 1},
+            {"id": "val-8", "chance": 1},
+            {"id": "val-9", "chance": 1},
+        ],
+    },
+    "cosplay": {
+        "price": 3,
+        "rewards": [
+            {"id": "cos-1", "chance": 5},
+            {"id": "cos-2", "chance": 1},
+            {"id": "cos-3", "chance": 5},
+            {"id": "cos-4", "chance": 5},
+            {"id": "cos-5", "chance": 1},
+            {"id": "cos-6", "chance": 5},
+            {"id": "cos-7", "chance": 15},
+            {"id": "cos-8", "chance": 52},
+            {"id": "cos-9", "chance": 5},
+            {"id": "cos-10", "chance": 1},
+            {"id": "cos-11", "chance": 5},
+        ],
+    },
+    "repaint": {
+        "price": 1,
+        "rewards": [
+            {"id": "rep-1", "chance": 5},
+            {"id": "rep-2", "chance": 15},
+            {"id": "rep-3", "chance": 1},
+            {"id": "rep-4", "chance": 15},
+            {"id": "rep-5", "chance": 64},
+        ],
+    },
+    "devs": {
+        "price": 3,
+        "rewards": [
+            {"id": "dev-2", "chance": 54},
+            {"id": "dev-1", "chance": 54},
+            {"id": "dev-3", "chance": 1},
+        ],
+    },
+}
+
+for _c in COLLECTION_CASES.values():
+    for _r in _c["rewards"]:
+        _ch = float(_r.get("chance") or 0)
+        if _ch >= 30:
+            _r["rarity"] = "common"
+        elif _ch >= 15:
+            _r["rarity"] = "rare"
+        elif _ch >= 5:
+            _r["rarity"] = "mythic"
+        else:
+            _r["rarity"] = "legendary"
+
+
+def _normalize_tele(raw_tele: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    tele = dict(raw_tele or {})
+    tele.pop("last_fed", None)
+    tele["coins"] = int(tele.get("coins") or 0)
+    tele["last"] = str(tele.get("last") or "")
+    if not tele.get("born"):
+        tele["born"] = get_today().isoformat()
+    skins = tele.get("skins")
+    if not isinstance(skins, list):
+        skins = ["default"]
+    if "default" not in skins:
+        skins = ["default"] + skins
+    tele["skins"] = skins
+    if not tele.get("skin"):
+        tele["skin"] = "default"
+    tele["name"] = str(tele.get("name") or "")[:16]
+    tele["tg_notifications"] = bool(tele.get("tg_notifications", False))
+    tele["vk_notifications"] = bool(tele.get("vk_notifications", False))
+    return tele
+
+
+def _is_dead_now(tele: Dict[str, Any]) -> bool:
+    ref = tele.get("last") or tele.get("born") or ""
+    if not ref:
+        return False
+    try:
+        return (get_today() - date.fromisoformat(str(ref)[:10])).days >= 2
+    except Exception:
+        return False
+
+
+def _pick_collection_reward(case_id: str, case_obj: Dict[str, Any], dropped_map: Dict[str, Any]):
+    rewards = case_obj["rewards"]
+    dropped = list(dropped_map.get(case_id) or [])
+    pool = [r for r in rewards if r["id"] not in dropped]
+    if not pool:
+        dropped = []
+        pool = list(rewards)
+    if not pool:
+        return None, dropped, False
+
+    fixed = 0.0
+    weights: Dict[str, float] = {}
+    for r in pool:
+        if r["rarity"] != "common":
+            w = max(0.0, float(r.get("chance") or 0))
+            weights[r["id"]] = w
+            fixed += w
+
+    commons = [r for r in pool if r["rarity"] == "common"]
+    if commons:
+        rem = max(0.0, 100.0 - fixed)
+        each = rem / len(commons)
+        for r in commons:
+            weights[r["id"]] = each
+    else:
+        total_w = sum(weights.get(r["id"], 0.0) for r in pool) or len(pool)
+        for r in pool:
+            weights[r["id"]] = (weights.get(r["id"], 1.0) / total_w)
+
+    total = sum(weights.values())
+    if total <= 0:
+        winner = random.choice(pool)
+    else:
+        roll = random.random() * total
+        acc = 0.0
+        winner = pool[-1]
+        for r in pool:
+            acc += weights.get(r["id"], 0.0)
+            if roll < acc:
+                winner = r
+                break
+
+    next_dropped = dropped + ([winner["id"]] if winner["id"] not in dropped else [])
+    all_commons = [r["id"] for r in rewards if r["rarity"] == "common"]
+    was_reset = bool(all_commons) and all(cid in next_dropped for cid in all_commons)
+    final_dropped = [] if was_reset else next_dropped
+    return winner, final_dropped, was_reset
+
+class FeedTelifonSchema(BaseModel):
+    g: str
+    d: int
+    r: str
+    p: int = 3
+    x: Optional[bool] = False
+
+
+@app.post("/api/actions/feed-telifon")
+def feed_telifon_action(
+    payload: FeedTelifonSchema,
+    user_id: int = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
+):
+    user = db.query(models.User).filter(models.User.id == user_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    tele = _normalize_tele(user.telifon_state)
+    if _is_dead_now(tele):
+        if tele["coins"] != 0:
+            tele["coins"] = 0
+            user.telifon_state = tele
+            db.commit()
+        raise HTTPException(status_code=400, detail="Телифон умер. Сначала воскреси его")
+
+    today_str = get_today().isoformat()
+    if tele.get("last") == today_str:
+        raise HTTPException(status_code=400, detail="Телифон уже сыт. Возвращайся завтра")
+
+    if payload.p != 3 or bool(payload.x):
+        raise HTTPException(status_code=400, detail="Нужно полное читаемое расписание")
+
+    item_row = (
+        db.query(models.InventoryItem)
+        .filter(
+            models.InventoryItem.user_id == user.id,
+            models.InventoryItem.group_name == payload.g,
+            models.InventoryItem.day_index == payload.d,
+            models.InventoryItem.rarity == payload.r,
+            models.InventoryItem.part == 3,
+            models.InventoryItem.is_locked == 0,
+        )
+        .first()
+    )
+    if not item_row:
+        raise HTTPException(status_code=400, detail="В инвентаре нет такого полного расписания")
+
+    db.delete(item_row)
+    reward = FEED_REWARDS.get(payload.r, 1)
+    tele["coins"] = tele["coins"] + reward
+    tele["last"] = today_str
+    user.telifon_state = tele
+    db.commit()
+
+    return {"status": "ok", "reward": reward, "tele": tele}
+
+
+@app.post("/api/actions/revive-telifon")
+def revive_telifon_action(
+    user_id: int = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
+):
+    user = db.query(models.User).filter(models.User.id == user_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    tele = _normalize_tele(user.telifon_state)
+    if not _is_dead_now(tele):
+        raise HTTPException(status_code=400, detail="Телифон не мёртв")
+
+    if (user.coins or 0) < REVIVE_COST:
+        raise HTTPException(status_code=400, detail=f"Нужно {REVIVE_COST} шышиш")
+
+    user.coins = (user.coins or 0) - REVIVE_COST
+    tele["coins"] = 0
+    tele["last"] = ""
+    tele["born"] = get_today().isoformat()
+    user.telifon_state = tele
+    db.commit()
+
+    return {"status": "ok", "coins": user.coins, "tele": tele}
+
+
+class OpenCollectionSchema(BaseModel):
+    case_id: str
+
+
+@app.post("/api/actions/open-collection")
+def open_collection_action(
+    payload: OpenCollectionSchema,
+    user_id: int = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
+):
+    case_obj = COLLECTION_CASES.get(payload.case_id)
+    if not case_obj:
+        raise HTTPException(status_code=404, detail="Коллекция не найдена")
+
+    user = db.query(models.User).filter(models.User.id == user_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    tele = _normalize_tele(user.telifon_state)
+    if _is_dead_now(tele):
+        tele["coins"] = 0
+        user.telifon_state = tele
+        db.commit()
+        raise HTTPException(status_code=400, detail="Телифон умер")
+
+    price_val = int(case_obj["price"])
+    if tele["coins"] < price_val:
+        raise HTTPException(status_code=400, detail="Не хватает телифокоинов")
+
+    dropped_map = dict(user.collection_dropped or {})
+    winner, next_dropped, was_reset = _pick_collection_reward(payload.case_id, case_obj, dropped_map)
+    if not winner:
+        raise HTTPException(status_code=400, detail="Нет доступных скинов в коллекции")
+
+    tele["coins"] = tele["coins"] - price_val
+    skins = list(tele["skins"])
+    skins.append(winner["id"])
+    tele["skins"] = skins
+    user.telifon_state = tele
+
+    if next_dropped:
+        dropped_map[payload.case_id] = next_dropped
+    else:
+        dropped_map.pop(payload.case_id, None)
+    user.collection_dropped = dropped_map
+
+    db.commit()
+
+    return {
+        "status": "ok",
+        "reward_id": winner["id"],
+        "was_reset": was_reset,
+        "tele": tele,
+        "collectionDropped": dropped_map,
+    }
+
+
+class SkinActionSchema(BaseModel):
+    skin_id: str
+    action: str  # "use" | "unequip" | "sell"
+
+
+@app.post("/api/actions/skin-action")
+def skin_action_endpoint(
+    payload: SkinActionSchema,
+    user_id: int = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
+):
+    if payload.action not in ("use", "unequip", "sell"):
+        raise HTTPException(status_code=400, detail="Некорректное действие")
+
+    user = db.query(models.User).filter(models.User.id == user_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    tele = _normalize_tele(user.telifon_state)
+    skins = list(tele["skins"])
+
+    if payload.action == "use":
+        if payload.skin_id not in skins and payload.skin_id != "default":
+            raise HTTPException(status_code=400, detail="Скин отсутствует в инвентаре")
+        tele["skin"] = payload.skin_id
+    elif payload.action == "unequip":
+        tele["skin"] = "default"
+    elif payload.action == "sell":
+        if payload.skin_id == "default" or payload.skin_id not in skins:
+            raise HTTPException(status_code=400, detail="Этот скин нельзя продать")
+        skins.remove(payload.skin_id)
+        tele["skins"] = skins
+        if tele.get("skin") == payload.skin_id and payload.skin_id not in skins:
+            tele["skin"] = "default"
+        user.coins = (user.coins or 0) + SKIN_SELL_PRICE
+
+    user.telifon_state = tele
+    db.commit()
+
+    return {"status": "ok", "coins": user.coins, "tele": tele}
+
+RARITY_INDEX = {"common": 0, "rare": 1, "mythic": 2, "legendary": 3}
+NEXT_RARITY = {"common": "rare", "rare": "mythic"}
+ITEM_BASE_PRICE = {"common": 10, "rare": 15, "mythic": 20, "legendary": 70}
+FULL_K = {1: 0.1, 2: 0.5, 3: 1.0}
+PIECE_K = {2: 0.2, 3: 1.0 / 3.0}
+UNLOCK_COST = 10
+LOCKED_PRICE = 1
+CONTRACT_COUNT = 10
+
+
+def _item_price(group: str, day_idx: int, rarity: str, part: int, is_locked: bool) -> int:
+    if is_locked:
+        return LOCKED_PRICE
+    k = len(_sizes(_slot_count(group, day_idx)))
+    base = ITEM_BASE_PRICE.get(rarity, 10)
+    mult = FULL_K.get(k, 1.0) if part == 3 else PIECE_K.get(k, 1.0 / 3.0)
+    return max(1, int(base * mult))
+
+
+def _up_chance(src_rarity: str, dst_rarity: str) -> float:
+    d = RARITY_INDEX.get(dst_rarity, 0) - RARITY_INDEX.get(src_rarity, 0)
+    fix_t = FIX_WEIGHTS.get(dst_rarity, 0.0)
+    return max(0.0, 1.0 - 0.24 - (0.25 * d if d > 0 else 0.0) - fix_t * 0.75)
+
+
+def _find_inv_item(
+    db: Session,
+    user_id: int,
+    g: str,
+    d: int,
+    r: str,
+    p: int,
+    x: bool,
+):
+    return (
+        db.query(models.InventoryItem)
+        .filter(
+            models.InventoryItem.user_id == user_id,
+            models.InventoryItem.group_name == g,
+            models.InventoryItem.day_index == d,
+            models.InventoryItem.rarity == r,
+            models.InventoryItem.part == p,
+            models.InventoryItem.is_locked == (1 if x else 0),
+        )
+        .first()
+    )
+
+class InventoryActionSchema(BaseModel):
+    action: str  # "unlock" | "assemble" | "sell" | "sell_stack" | "sell_all"
+    item: Optional[ItemSchema] = None
+
+
+@app.post("/api/actions/inventory")
+def inventory_action(
+    payload: InventoryActionSchema,
+    user_id: int = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
+):
+    user = db.query(models.User).filter(models.User.id == user_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    act = payload.action
+    if act not in ("unlock", "assemble", "sell", "sell_stack", "sell_all"):
+        raise HTTPException(status_code=400, detail="Некорректное действие")
+
+    if act == "sell_all":
+        rows = db.query(models.InventoryItem).filter(models.InventoryItem.user_id == user.id).all()
+        if not rows:
+            raise HTTPException(status_code=400, detail="Инвентарь пуст")
+        total = sum(
+            _item_price(r.group_name, r.day_index, r.rarity, r.part, bool(r.is_locked))
+            for r in rows
+        )
+        for r in rows:
+            db.delete(r)
+        user.coins = (user.coins or 0) + total
+        db.commit()
+        return {"status": "ok", "coins": user.coins, "earned": total}
+
+    if not payload.item:
+        raise HTTPException(status_code=400, detail="Не указан предмет")
+
+    it = payload.item
+    locked = bool(it.x)
+
+    if act == "unlock":
+        if not locked:
+            raise HTTPException(status_code=400, detail="Предмет уже расшифрован")
+        if (user.coins or 0) < UNLOCK_COST:
+            raise HTTPException(status_code=400, detail="Не хватает шышиш для расшифровки")
+        row = _find_inv_item(db, user.id, it.g, it.d, it.r, it.p, True)
+        if not row:
+            raise HTTPException(status_code=400, detail="Предмет не найден в инвентаре")
+        user.coins = (user.coins or 0) - UNLOCK_COST
+        row.is_locked = 0
+        db.commit()
+        unlocked_item = {"g": it.g, "d": it.d, "r": it.r, "p": it.p, "x": False}
+        return {"status": "ok", "coins": user.coins, "item": unlocked_item}
+
+    if act == "assemble":
+        if locked or it.p >= 3:
+            raise HTTPException(status_code=400, detail="Нельзя собрать этот предмет")
+        needed = _need_parts(it.g, it.d)
+        if needed == [3] or it.p not in needed:
+            raise HTTPException(status_code=400, detail="Неверная часть для сборки")
+        found_rows = []
+        for p_code in needed:
+            r_item = _find_inv_item(db, user.id, it.g, it.d, it.r, p_code, False)
+            if not r_item:
+                raise HTTPException(status_code=400, detail="Не хватает частей для сборки")
+            found_rows.append(r_item)
+        for r_item in found_rows:
+            db.delete(r_item)
+        db.add(
+            models.InventoryItem(
+                user_id=user.id,
+                group_name=it.g,
+                day_index=it.d,
+                rarity=it.r,
+                part=3,
+                is_locked=0,
+            )
+        )
+        db.commit()
+        return {"status": "ok", "coins": user.coins}
+
+    if act == "sell":
+        row = _find_inv_item(db, user.id, it.g, it.d, it.r, it.p, locked)
+        if not row:
+            raise HTTPException(status_code=400, detail="Предмет не найден в инвентаре")
+        gain = _item_price(it.g, it.d, it.r, it.p, locked)
+        db.delete(row)
+        user.coins = (user.coins or 0) + gain
+        db.commit()
+        return {"status": "ok", "coins": user.coins, "earned": gain}
+
+    if act == "sell_stack":
+        rows = (
+            db.query(models.InventoryItem)
+            .filter(
+                models.InventoryItem.user_id == user.id,
+                models.InventoryItem.group_name == it.g,
+                models.InventoryItem.day_index == it.d,
+                models.InventoryItem.rarity == it.r,
+                models.InventoryItem.part == it.p,
+                models.InventoryItem.is_locked == (1 if locked else 0),
+            )
+            .all()
+        )
+        if not rows:
+            raise HTTPException(status_code=400, detail="Предметы не найдены в инвентаре")
+        gain = _item_price(it.g, it.d, it.r, it.p, locked) * len(rows)
+        for r_item in rows:
+            db.delete(r_item)
+        user.coins = (user.coins or 0) + gain
+        db.commit()
+        return {"status": "ok", "coins": user.coins, "earned": gain}
+
+
+class UpgradeActionSchema(BaseModel):
+    src: ItemSchema
+    dst_group: str
+
+
+@app.post("/api/actions/upgrade")
+def upgrade_action(
+    payload: UpgradeActionSchema,
+    user_id: int = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
+):
+    src = payload.src
+    if src.p != 3 or bool(src.x) or src.r == "legendary":
+        raise HTTPException(status_code=400, detail="Неподходящее исходное расписание")
+    if payload.dst_group not in GROUPS or not (0 <= src.d <= 5):
+        raise HTTPException(status_code=400, detail="Некорректная цель апгрейда")
+
+    user = db.query(models.User).filter(models.User.id == user_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    src_row = _find_inv_item(db, user.id, src.g, src.d, src.r, 3, False)
+    if not src_row:
+        raise HTTPException(status_code=400, detail="Исходное расписание не найдено в инвентаре")
+
+    dst_dept_id = next((k for k, v in DEPARTMENTS.items() if payload.dst_group in v["groups"]), "pi-uts")
+    rounds_map = dict(user.rounds_state or {})
+    round_key = f"{dst_dept_id}:{src.d}"
+    r_obj = rounds_map.get(round_key)
+    if not isinstance(r_obj, dict) or not r_obj.get("rar"):
+        r_obj = _new_round(src.d, dst_dept_id, user.group_name)
+        rounds_map[round_key] = r_obj
+        user.rounds_state = rounds_map
+
+    dst_rarity = r_obj["rar"].get(payload.dst_group, "common")
+    if src.r == "legendary" and dst_rarity == "legendary":
+        raise HTTPException(status_code=400, detail="Legendary -> Legendary нельзя")
+
+    chance = _up_chance(src.r, dst_rarity)
+    roll = random.random()
+    success = roll < chance
+
+    db.delete(src_row)
+    if success:
+        db.add(
+            models.InventoryItem(
+                user_id=user.id,
+                group_name=payload.dst_group,
+                day_index=src.d,
+                rarity=dst_rarity,
+                part=3,
+                is_locked=0,
+            )
+        )
+
+    db.commit()
+
+    return {
+        "status": "ok",
+        "success": success,
+        "roll": roll,
+        "chance": chance,
+        "item": {"g": payload.dst_group, "d": src.d, "r": dst_rarity, "p": 3, "x": False} if success else None,
+    }
+
+
+class ContractActionSchema(BaseModel):
+    item: ItemSchema
+
+
+@app.post("/api/actions/contract")
+def contract_action(
+    payload: ContractActionSchema,
+    user_id: int = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
+):
+    it = payload.item
+    if it.p != 3 or bool(it.x) or it.r not in NEXT_RARITY:
+        raise HTTPException(status_code=400, detail="Подходят только полные читаемые Common или Rare")
+
+    user = db.query(models.User).filter(models.User.id == user_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    rows = (
+        db.query(models.InventoryItem)
+        .filter(
+            models.InventoryItem.user_id == user.id,
+            models.InventoryItem.group_name == it.g,
+            models.InventoryItem.day_index == it.d,
+            models.InventoryItem.rarity == it.r,
+            models.InventoryItem.part == 3,
+            models.InventoryItem.is_locked == 0,
+        )
+        .limit(CONTRACT_COUNT)
+        .all()
+    )
+    if len(rows) < CONTRACT_COUNT:
+        raise HTTPException(status_code=400, detail=f"Нужно {CONTRACT_COUNT} одинаковых полных расписаний")
+
+    for r_item in rows:
+        db.delete(r_item)
+
+    new_group = random.choice(GROUPS)
+    new_day = random.randrange(len(DAYS_CODES))
+    new_rarity = NEXT_RARITY[it.r]
+
+    db.add(
+        models.InventoryItem(
+            user_id=user.id,
+            group_name=new_group,
+            day_index=new_day,
+            rarity=new_rarity,
+            part=3,
+            is_locked=0,
+        )
+    )
+    db.commit()
+
+    return {
+        "status": "ok",
+        "item": {"g": new_group, "d": new_day, "r": new_rarity, "p": 3, "x": False},
+    }
