@@ -806,9 +806,43 @@ const SORTS = {
   price: ["Цена", (a, b) => price(a) - price(b)],
   day: ["По дням", (a, b) => a.d - b.d || GROUPS.indexOf(a.g) - GROUPS.indexOf(b.g)]
 };
+function totalInvPrice(list = inv) {
+  return (list || []).reduce((sum, item) => sum + price(item), 0);
+}
+
+async function sellAllInventory() {
+  if (!inv.length) return;
+  const count = inv.length;
+  const total = totalInvPrice(inv);
+  const ok = await choose(
+    `Продать ВСЕ расписания (${count} шт.) за ${total} шышиш?`,
+    [{ html: `<span style="color:#64e6a8">Да, продать всё за ${total} шышиш</span>`, val: true }],
+    "Это действие удалит все предметы из инвентаря и начислит шышиши."
+  );
+  if (!ok) return;
+
+  coins += total;
+  inv = [];
+  save({ forceInv: true });
+  renderInv();
+  renderCases();
+}
+
 function renderInv() {
   $("#sorts").innerHTML = Object.entries(SORTS).map(([k, [n]]) => `<button class="glass pill chipb${k === sortBy ? " on" : ""}" data-s="${k}">${n}</button>`).join("")
     + `<button class="glass pill chipb${rev ? " on" : ""}" data-s="rev">⇅ Обратно</button>`;
+
+  const bulkBar = $("#invBulkBar");
+  if (bulkBar) {
+    if (inv.length) {
+      const total = totalInvPrice(inv);
+      bulkBar.innerHTML = `<button id="sellAllInvBtn" class="btn glass small" type="button">Продать ВСЕ расписания за ${total} шышиш (${inv.length})</button>`;
+      $("#sellAllInvBtn").onclick = sellAllInventory;
+    } else {
+      bulkBar.innerHTML = "";
+    }
+  }
+
   view = uniq(inv).sort((a, b) => SORTS[sortBy][1](a.it, b.it) || label(a.it).localeCompare(label(b.it), "ru"));
   if (rev) view.reverse();
   $("#invGrid").innerHTML = view.length ? view.map((e, i) => {
@@ -831,6 +865,7 @@ function renderInv() {
   const host = $("#scheduleProgress");
   if (host) host.innerHTML = "";
 }
+
 $("#sorts").onclick = e => { const s = e.target.dataset.s; if (!s) return; s === "rev" ? rev = !rev : sortBy = s; renderInv(); };
 $("#invGrid").onclick = e => { const b = e.target.closest("[data-i]"); if (b) itemMenu(view[+b.dataset.i].it); };
 function viewItem(it) {
@@ -840,10 +875,18 @@ function viewItem(it) {
 }
 async function itemMenu(it) {
   const opts = [], have = p => inv.some(x => same(x, { ...it, p })), need = needParts(it.g, it.d);
+  const stackCount = inv.filter(x => same(x, it)).length;
+  const unitPrice = price(it);
+  const stackTotal = unitPrice * stackCount;
+
   if (it.x) opts.push({ html: `Расшифровать за ${UNLOCK_COST} шышиш`, val: "unlock" });
   else opts.push({ html: it.p === 3 ? "Открыть расписание" : "Открыть часть", val: "view" });
   if (!it.x && it.p < 3 && need.every(have)) opts.push({ html: "Собрать расписание", val: "asm" });
-  opts.push({ html: `Продать за ${price(it)} шышиш`, val: "sell" });
+  opts.push({ html: `Продать за ${unitPrice} шышиш`, val: "sell" });
+  if (stackCount > 1) {
+    opts.push({ html: `Продать всё (×${stackCount}) за ${stackTotal} шышиш`, val: "sell_stack" });
+  }
+
   const a = await choose(label(it) + (it.x ? " · зашифровано" : ""), opts);
   if (a === "view") return viewItem(it);
   if (a === "unlock") {
@@ -851,8 +894,17 @@ async function itemMenu(it) {
     coins -= UNLOCK_COST; take(it); const open = { ...it }; delete open.x; inv.push(open); save(); renderInv(); return viewItem(open);
   }
   if (a === "asm") { need.forEach(p => take({ ...it, p })); inv.push({ ...it, p: 3 }); }
-  if (a === "sell") { take(it); coins += price(it); }
-  save(); renderInv();
+  if (a === "sell") { take(it); coins += unitPrice; }
+  if (a === "sell_stack") {
+    const ok = await choose(
+      `Продать все копии «${label(it)}» (×${stackCount}) за ${stackTotal} шышиш?`,
+      [{ html: `<span style="color:#64e6a8">Подтвердить продажу за ${stackTotal} шышиш</span>`, val: true }]
+    );
+    if (!ok) return;
+    take(it, stackCount);
+    coins += stackTotal;
+  }
+  save(); renderInv(); renderCases();
 }
 /* ================= UPGRADER ================= */
 let upSrc = null, upDst = null, upBusy = false;
