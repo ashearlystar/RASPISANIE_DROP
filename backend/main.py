@@ -46,17 +46,6 @@ def get_today() -> date:
 
 def is_telifon_dead(telifon_state):
     """True, если телифон не кормили 2+ дня."""
-    last = telifon_state.get("last") or telifon_state.get("last_fed") or telifon_state.get("born") or ""
-    if not last:
-        return False
-    try:
-        last_date = date.fromisoformat(last)
-        return (get_today() - last_date).days >= 2
-    except Exception:
-        return False
-
-def is_telifon_dead(telifon_state):
-    """True, если телифон не кормили 2+ дня."""
     last = telifon_state.get("last_fed") or telifon_state.get("last") or ""
     if not last:
         last = telifon_state.get("born") or ""
@@ -365,7 +354,8 @@ def save_my_state(state: SaveStateSchema, user_id: int = Depends(get_current_use
     user.group_name = state.group
     user.history_state = state.history
 
-    db.query(models.InventoryItem).filter(models.InventoryItem.user_id == user_id).delete()
+    db.query(models.InventoryItem).filter(models.InventoryItem.user_id == user_id).delete(synchronize_session=False)
+    
     for item in state.inventory:
         new_item = models.InventoryItem(
             user_id=user_id, group_name=item.g, day_index=item.d,

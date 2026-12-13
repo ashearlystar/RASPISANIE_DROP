@@ -206,6 +206,8 @@ const save = () => {
   // 2. Если нет токена (не авторизованы), выходим
   if (!authToken) return;
 
+  console.log("SAVE payload:", { teleName: tele?.name, invLen: inv?.length, inv });
+
   // 3. Собираем пакет данных
   const payload = {
     coins: coins,
