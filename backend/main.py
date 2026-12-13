@@ -7,6 +7,8 @@ from typing import List, Optional, Dict, Any
 import vk_api
 from vk_api.longpoll import VkLongPoll, VkEventType
 import random
+import copy
+from sqlalchemy.orm.attributes import flag_modified
 
 from fastapi import FastAPI, Depends, HTTPException, status, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -391,7 +393,13 @@ def save_my_state(
 
     # user.coins намеренно НЕ изменяем из state.coins — только через /api/actions/*
     user.telifon_state = merged_tele
-    user.rounds_state = state.rounds
+    server_rounds = copy.deepcopy(user.rounds_state or {})
+    client_rounds = copy.deepcopy(state.rounds or {})
+    for r_key, r_val in client_rounds.items():
+        if r_key not in server_rounds:
+            server_rounds[r_key] = r_val
+    user.rounds_state = server_rounds
+    flag_modified(user, "rounds_state")
     user.collection_dropped = state.collectionDropped
     user.group_name = state.group
     user.history_state = state.history
@@ -1153,39 +1161,50 @@ def open_case_action(
     if (user.coins or 0) < CASE_PRICE:
         raise HTTPException(status_code=400, detail="Не хватает шышиш")
 
-    rounds_map = dict(user.rounds_state or {})
+    rounds_map = copy.deepcopy(user.rounds_state or {})
     round_key = f"{dept_id}:{payload.day_index}"
     cur_round = rounds_map.get(round_key)
 
-    if not isinstance(cur_round, dict) or not cur_round.get("list") or not cur_round.get("rar"):
+    if (
+        not isinstance(cur_round, dict)
+        or not isinstance(cur_round.get("list"), list)
+        or not cur_round.get("list")
+        or not isinstance(cur_round.get("rar"), dict)
+    ):
         cur_round = _new_round(payload.day_index, dept_id, user.group_name)
 
-    pool = [g for g in cur_round["list"] if g not in cur_round.get("dropped", [])]
+    dropped = [g for g in (cur_round.get("dropped") or []) if g in cur_round["list"]]
+    pool = [g for g in cur_round["list"] if g not in dropped]
+
+    # Если пул пуст (например, выбили вообще всех), сбрасываем раунд перед выбором
     if not pool:
         cur_round = _new_round(payload.day_index, dept_id, user.group_name)
+        dropped = []
+        pool = list(cur_round["list"])
 
+    cur_round["dropped"] = dropped
     winner = _pick_winner(cur_round)
     rarity = cur_round["rar"].get(winner, "common")
     parts_pool = _need_parts(winner, payload.day_index)
     part = random.choice(parts_pool)
     is_locked = random.random() < LOCK_CHANCE
 
-    dropped = list(cur_round.get("dropped") or [])
+    # 1. Выпавшее расписание выходит из возможного дропа текущего раунда
     if winner not in dropped:
         dropped.append(winner)
     cur_round["dropped"] = dropped
 
+    # 2. Если выбиты ВСЕ расписания редкости "common" — сбрасываем кейс (все снова в дропе)
     reset_note = ""
-    commons_left = any(
-        cur_round["rar"].get(g) == "common" and g not in dropped
-        for g in cur_round["list"]
-    )
-    if not commons_left:
+    common_groups = [g for g in cur_round["list"] if cur_round["rar"].get(g) == "common"]
+    all_commons_dropped = bool(common_groups) and all(g in dropped for g in common_groups)
+    if all_commons_dropped:
         cur_round = _new_round(payload.day_index, dept_id, user.group_name)
         reset_note = "Все Common выпали — кейс обновлён"
 
     rounds_map[round_key] = cur_round
     user.rounds_state = rounds_map
+    flag_modified(user, "rounds_state")
     user.coins = (user.coins or 0) - CASE_PRICE
 
     new_item = models.InventoryItem(
@@ -1209,6 +1228,7 @@ def open_case_action(
     hist = list(user.history_state or [])
     hist.insert(0, {**item_dict, "t": now_ms})
     user.history_state = hist[:50]
+    flag_modified(user, "history_state")
 
     db.commit()
 

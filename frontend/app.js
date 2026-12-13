@@ -814,6 +814,7 @@ async function finish() {
       rounds = data.rounds;
       store.set("rounds", rounds);
       cur = R(curIdx, activeDept);
+      renderDrops();
     }
     if (Array.isArray(data.history)) {
       st.history = data.history;
