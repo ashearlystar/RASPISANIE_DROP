@@ -37,19 +37,6 @@ async function apiFetch(endpoint, options = {}) {
   return res;
 }
 
-// 3. В функции finish() (где выпадает предмет), меняем сохранение:
-async function finish() {
-  // ... твой код анимации ...
-  const it = { g: winner, d: curIdx, r: cur.rar[winner], p: part, ...(Math.random() < LOCK_CHANCE && { x: true }) };
-
-  inv.push(it);
-  st.history.unshift({ ...it, t: Date.now() }); st.history = st.history.slice(0, 50);
-
-  // Списываем монеты локально для UI
-  coins -= 10;
-  save(); // сохранение в localStorage (но теперь главный источник правды - сервер)
-}
-
 /* ================= CONFIG ================= */
 const DAYS = [["ПН", "Понедельник"], ["ВТ", "Вторник"], ["СР", "Среда"], ["ЧТ", "Четверг"], ["ПТ", "Пятница"], ["СБ", "Суббота"]];
 const GROUPS = ["601-31", "601-41", "601-51", "601-61", "602-31", "602-41", "602-51", "602-61", "603-31", "603-41", "603-51", "603-52", "603-61", "603-62", "604-31", "604-41", "604-51", "604-61", "605-31", "605-41", "605-51", "605-61", "606-31", "606-32", "606-41", "606-42", "606-51", "606-52", "606-61", "606-62", "607-31", "607-32", "607-41", "607-42", "607-51", "607-52", "607-61", "607-62", "608-31", "608-32", "608-41", "608-51", "608-61", "608-62", "609-31", "609-32", "609-41", "609-42", "609-51", "609-52", "609-61", "609-62", "610-61"];
@@ -717,36 +704,112 @@ function place(scroll) {
     cards[i].style.opacity = Math.max(0.4, 1 - Math.abs(d) / (w / 2));
   }
 }
+let pendingCaseResult = null;
+let caseRequestPromise = null;
+
+function setWinnerCardVisual(groupName, rarity) {
+  const c = cards[WIN];
+  if (!c || !groupName) return;
+  const r = rarity || cur?.rar?.[groupName] || "common";
+  c.style.setProperty("--c", COL[r]);
+  c.innerHTML = `<img src="${IMG.doc}" alt=""><b></b>`;
+  c.querySelector("b").textContent = groupName;
+}
+
 function openCase(i, deptId = activeDept, autoSpin = false) {
-  if (autoSpin && coins < 10) { setMsg("#resultNote", "warning", "Не хватает шышиш — потапай на телифон, чтобы получить ещё", "!"); return; }
-  activeDept = deptId; curIdx = i; cur = R(i, deptId);
+  if (autoSpin && coins < 10) {
+    setMsg("#resultNote", "warning", "Не хватает шышиш — потапай на телифон, чтобы получить ещё", "!");
+    return;
+  }
+  activeDept = deptId;
+  curIdx = i;
+  cur = R(i, deptId);
   if (!poolList().length) cur = newRound(i, activeDept);
-  winner = pickWinner(); const nd = needParts(winner, i); part = nd[rnd(nd.length)];
+
+  pendingCaseResult = null;
+  caseRequestPromise = null;
+
+  const pool = poolList();
+  winner = pool[rnd(pool.length)] || cur.list[0];
+  const nd = needParts(winner, i);
+  part = nd[rnd(nd.length)];
+
   say("#spinLabel", `${deptById(deptId).name} · ${DAYS[i][1]}`);
-  $("#spinNote").innerHTML = "";
   if (coins < 10) {
     setMsg("#spinNote", "warning", "Не хватает шышиш — потапай на телифон, чтобы получить ещё", "!");
   } else {
     $("#spinNote").innerHTML = "";
   }
-  $("#spinBtn").disabled = coins < 10;
-  btn.disabled = coins < 10; spinning = false;
+
+  btn.disabled = coins < 10;
+  spinning = false;
   setSpinBtnText("Открыть кейс");
-  buildTrack(); renderDrops(); showStage("spin");
+  buildTrack();
+  renderDrops();
+  showStage("spin");
+
   requestAnimationFrame(() => {
     place(START * trackMetrics().pitch);
-    if (autoSpin) requestAnimationFrame(() => spin());
+    if (autoSpin) requestAnimationFrame(() => startCaseSpin());
   });
 }
-function spin() {
+
+async function startCaseSpin() {
   if (spinning) return;
-  spinning = true; btn.disabled = true;
+  if (coins < 10) {
+    setMsg("#spinNote", "warning", "Не хватает шышиш — потапай на телифон, чтобы получить ещё", "!");
+    return;
+  }
+
+  $("#spinNote").innerHTML = "";
+  spinning = true;
+  btn.disabled = true;
   setSpinBtnText("Открытие...", false);
-  const id = ++spinId, dur = fastSpin ? 1100 : 5000 + Math.random() * 2000, t0 = performance.now();
+  pendingCaseResult = null;
+
+  const id = ++spinId;
+  const dur = fastSpin ? 1100 : 5000 + Math.random() * 2000;
+  const t0 = performance.now();
   const pitch = trackMetrics().pitch;
   const startScroll = START * pitch;
   const endScroll = WIN * pitch;
   const travel = endScroll - startScroll;
+
+  // Запрашиваем реальный дроп у сервера параллельно с началом прокрутки
+  caseRequestPromise = apiFetch("/actions/open-case", {
+    method: "POST",
+    body: JSON.stringify({ day_index: curIdx, dept_id: activeDept })
+  })
+    .then(async res => {
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.detail || "Не удалось открыть кейс");
+      }
+      return data;
+    })
+    .then(data => {
+      if (id !== spinId) return null;
+      pendingCaseResult = data;
+      if (data?.item) {
+        winner = data.item.g;
+        part = data.item.p;
+        const roundForRarity = data.rounds?.[roundKey(curIdx, activeDept)] || cur;
+        const rarity = data.item.r || roundForRarity?.rar?.[winner] || "common";
+        setWinnerCardVisual(winner, rarity);
+      }
+      return data;
+    })
+    .catch(err => {
+      if (id !== spinId) return null;
+      spinId++;
+      spinning = false;
+      btn.disabled = coins < 10;
+      setSpinBtnText("Открыть кейс");
+      setMsg("#spinNote", "warning", err.message || "Ошибка при открытии кейса", "!", 3000);
+      place(startScroll);
+      return null;
+    });
+
   navigator.vibrate?.(15);
   (function frame(now) {
     if (id !== spinId) return;
@@ -754,18 +817,14 @@ function spin() {
     place(startScroll + ease(p) * travel);
     if (p < 1) return requestAnimationFrame(frame);
     place(endScroll);
-    setTimeout(() => { if (id === spinId) finish(); }, 450);
+    setTimeout(() => {
+      if (id === spinId) finish();
+    }, 450);
   })(t0);
 }
-btn.onclick = () => {
-  if (spinning) return;
-  if (coins < 10) {
-    setMsg("#spinNote", "warning", "Не хватает шышиш — потапай на телифон, чтобы получить ещё", "!");
-    return;
-  }
-  $("#spinNote").innerHTML = "";
-  spin();
-};
+
+btn.onclick = () => startCaseSpin();
+
 function setSpinBtnText(text, withPrice = true) {
   const b = $("#spinBtn");
   if (!b) return;
@@ -789,14 +848,8 @@ async function finish() {
   spinning = false;
 
   try {
-    const res = await apiFetch("/actions/open-case", {
-      method: "POST",
-      body: JSON.stringify({ day_index: curIdx, dept_id: activeDept })
-    });
-    const data = await res.json().catch(() => ({}));
-
-    if (!res.ok) {
-      setMsg("#spinNote", "warning", data.detail || "Не удалось открыть кейс", "!", 3000);
+    const data = pendingCaseResult || (caseRequestPromise ? await caseRequestPromise : null);
+    if (!data || !data.item) {
       btn.disabled = coins < 10;
       setSpinBtnText("Открыть кейс");
       return;
@@ -821,20 +874,7 @@ async function finish() {
       store.set("hist2", st.history);
     }
 
-    // Подтягиваем актуальный инвентарь с сервера и обновляем его локальную подпись
-    const stateRes = await apiFetch("/users/me/state");
-    if (stateRes.ok) {
-      const serverState = await stateRes.json();
-      if (Array.isArray(serverState.inventory)) {
-        inv = serverState.inventory;
-        lastSavedInvSig = invSignature(inv);
-        store.set("inv", inv);
-      }
-    } else {
-      inv.push(it);
-      lastSavedInvSig = invSignature(inv);
-      store.set("inv", inv);
-    }
+    await refreshServerInventoryAndState();
 
     const lb = $("#resultLabel");
     lb.textContent = `${it.g} • ${RN[it.r]} • ${PARTS_L[it.p]} • ${DAYS[it.d][0]}${it.x ? " • зашифровано" : ""}`;
@@ -846,11 +886,13 @@ async function finish() {
     navigator.vibrate?.([20, 40, 20]);
     showStage("result");
   } catch (err) {
-    console.error("Ошибка открытия кейса:", err);
-    setMsg("#spinNote", "warning", "Ошибка сети при открытии кейса", "!", 3000);
+    console.error("Ошибка завершения крутки кейса:", err);
+    setMsg("#spinNote", "warning", "Ошибка при получении результата кейса", "!", 3000);
     btn.disabled = coins < 10;
     setSpinBtnText("Открыть кейс");
   } finally {
+    pendingCaseResult = null;
+    caseRequestPromise = null;
     caseFinishInFlight = false;
   }
 }

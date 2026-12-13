@@ -393,6 +393,7 @@ def save_my_state(
 
     # user.coins намеренно НЕ изменяем из state.coins — только через /api/actions/*
     user.telifon_state = merged_tele
+    flag_modified(user, "telifon_state")
     server_rounds = copy.deepcopy(user.rounds_state or {})
     client_rounds = copy.deepcopy(state.rounds or {})
     for r_key, r_val in client_rounds.items():
@@ -991,6 +992,7 @@ def claim_ad_reward(user_id: int = Depends(get_current_user_id), db: Session = D
     user.coins = (user.coins or 0) + AD_REWARD
     tele["last_ad_claim_ts"] = now_ts
     user.telifon_state = tele
+    flag_modified(user, "telifon_state")
     db.commit()
 
     return {"status": "ok", "coins": user.coins, "reward": AD_REWARD}
@@ -1014,6 +1016,7 @@ def tap_telifon(user_id: int = Depends(get_current_user_id), db: Session = Depen
     user.coins = (user.coins or 0) + TAP_REWARD
     tele["last_tap_ts"] = now_ts
     user.telifon_state = tele
+    flag_modified(user, "telifon_state")
     db.commit()
 
     return {"status": "ok", "coins": user.coins, "reward": TAP_REWARD}
@@ -1243,7 +1246,7 @@ def open_case_action(
 
 FEED_REWARDS = {"common": 1, "rare": 2, "mythic": 6, "legendary": 10}
 SKIN_SELL_PRICE = 40
-REVIVE_COST = 200
+REVIVE_COST = 2000
 
 COLLECTION_CASES: Dict[str, Dict[str, Any]] = {
     "halloween-2026": {
@@ -1438,6 +1441,7 @@ def feed_telifon_action(
         if tele["coins"] != 0:
             tele["coins"] = 0
             user.telifon_state = tele
+            flag_modified(user, "telifon_state")
             db.commit()
         raise HTTPException(status_code=400, detail="Телифон умер. Сначала воскреси его")
 
@@ -1468,6 +1472,7 @@ def feed_telifon_action(
     tele["coins"] = tele["coins"] + reward
     tele["last"] = today_str
     user.telifon_state = tele
+    flag_modified(user, "telifon_state")
     db.commit()
 
     return {"status": "ok", "reward": reward, "tele": tele}
@@ -1494,6 +1499,7 @@ def revive_telifon_action(
     tele["last"] = ""
     tele["born"] = get_today().isoformat()
     user.telifon_state = tele
+    flag_modified(user, "telifon_state")
     db.commit()
 
     return {"status": "ok", "coins": user.coins, "tele": tele}
@@ -1521,6 +1527,7 @@ def open_collection_action(
     if _is_dead_now(tele):
         tele["coins"] = 0
         user.telifon_state = tele
+        flag_modified(user, "telifon_state")
         db.commit()
         raise HTTPException(status_code=400, detail="Телифон умер")
 
@@ -1538,6 +1545,7 @@ def open_collection_action(
     skins.append(winner["id"])
     tele["skins"] = skins
     user.telifon_state = tele
+    flag_modified(user, "telifon_state")
 
     if next_dropped:
         dropped_map[payload.case_id] = next_dropped
@@ -1593,6 +1601,7 @@ def skin_action_endpoint(
         user.coins = (user.coins or 0) + SKIN_SELL_PRICE
 
     user.telifon_state = tele
+    flag_modified(user, "telifon_state")
     db.commit()
 
     return {"status": "ok", "coins": user.coins, "tele": tele}
