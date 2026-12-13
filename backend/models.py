@@ -5,10 +5,11 @@ from database import Base
 
 class User(Base):
     __tablename__ = "users"
-
+    
     id = Column(Integer, primary_key=True, index=True)
     vk_id = Column(String, unique=True, index=True, nullable=True)       # Для VK
     telegram_id = Column(String, unique=True, index=True, nullable=True) # Для TG
+    guest_id = Column(String, unique=True, index=True, nullable=True)    # Для Гостя
     
     # Данные профиля
     name = Column(String, default="Студент")

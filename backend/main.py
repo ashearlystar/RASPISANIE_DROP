@@ -300,18 +300,40 @@ async def auth_telegram(request: Request, db: Session = Depends(get_db)):
     token = create_access_token({"user_id": user.id})
     return {"access_token": token, "token_type": "bearer"}
 
-# --- ВРЕМЕННЫЙ ТЕСТОВЫЙ ЭНДПОИНТ (ПОТОМ УДАЛИМ (А МОЖЕТ И НЕТ)) ---
-@app.post("/api/auth/test")
-def auth_test(db: Session = Depends(get_db)):
-    user = db.query(models.User).filter(models.User.name == "Гость").first()
+from datetime import datetime, timezone
+
+class GuestAuthSchema(BaseModel):
+    guest_id: str
+
+@app.post("/api/auth/guest")
+def auth_guest(payload: GuestAuthSchema, db: Session = Depends(get_db)):
+    gid = (payload.guest_id or "").strip()
+    if len(gid) < 16 or len(gid) > 64:
+        raise HTTPException(status_code=400, detail="Некорректный guest_id")
+
+    user = db.query(models.User).filter(models.User.guest_id == gid).first()
     if not user:
-        user = models.User(name="Гость")
+        user = models.User(
+            guest_id=gid,
+            name="Гость",
+            coins=100,
+            telifon_state={
+                "coins": 0,
+                "last": "",
+                "born": get_today().isoformat(),
+                "skin": "default",
+                "skins": ["default"],
+                "name": "",
+                "tg_notifications": False,
+                "vk_notifications": False,
+            },
+        )
         db.add(user)
         db.commit()
         db.refresh(user)
+
     token = create_access_token({"user_id": user.id})
     return {"access_token": token, "token_type": "bearer"}
-# ---------------------------------------------------
 
 # --- ЗАЩИЩЕННЫЕ ЭНДПОИНТЫ ИГРЫ ---
 
@@ -340,21 +362,30 @@ def save_my_state(state: SaveStateSchema, user_id: int = Depends(get_current_use
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
 
-    prev_tele = user.telifon_state or {}
+    prev_tele = dict(user.telifon_state or {})
     merged_tele = dict(state.tele or {})
     merged_tele.pop("last_fed", None)
+
+    # Защищаем серверные поля внутри telifon_state от подмены через save
+    merged_tele["coins"] = prev_tele.get("coins", 0)
+    if "last_ad_claim_ts" in prev_tele:
+        merged_tele["last_ad_claim_ts"] = prev_tele["last_ad_claim_ts"]
+
     for flag in ("tg_notifications", "vk_notifications"):
         if flag not in merged_tele and flag in prev_tele:
             merged_tele[flag] = prev_tele[flag]
 
-    user.coins = state.coins
+    # Важно: user.coins = state.coins убираем после переноса трат/начислений на сервер,
+    # а пока защищаем от резкой накрутки (нельзя резко увеличить баланс через save)
+    if state.coins <= (user.coins or 0):
+        user.coins = max(0, state.coins)
+
     user.telifon_state = merged_tele
     user.rounds_state = state.rounds
     user.collection_dropped = state.collectionDropped
     user.group_name = state.group
     user.history_state = state.history
 
-    # Удаляем и перезаписываем инвентарь ТОЛЬКО если он передан в запросе
     if state.inventory is not None:
         db.query(models.InventoryItem).filter(models.InventoryItem.user_id == user_id).delete(synchronize_session=False)
         for item in state.inventory:
@@ -914,3 +945,28 @@ async def vk_webhook(
 @app.get("/api/ping")
 def ping():
     return {"status": "ok"}
+
+AD_COOLDOWN_SEC = 19
+AD_REWARD = 100
+
+@app.post("/api/actions/ad-claim")
+def claim_ad_reward(user_id: int = Depends(get_current_user_id), db: Session = Depends(get_db)):
+    user = db.query(models.User).filter(models.User.id == user_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    tele = dict(user.telifon_state or {})
+    now_ts = datetime.now(timezone.utc).timestamp()
+    last_claim_ts = float(tele.get("last_ad_claim_ts") or 0)
+
+    elapsed = now_ts - last_claim_ts
+    if elapsed < AD_COOLDOWN_SEC:
+        wait_sec = int(AD_COOLDOWN_SEC - elapsed) + 1
+        raise HTTPException(status_code=429, detail=f"Подождите ещё {wait_sec} сек.")
+
+    user.coins = (user.coins or 0) + AD_REWARD
+    tele["last_ad_claim_ts"] = now_ts
+    user.telifon_state = tele
+    db.commit()
+
+    return {"status": "ok", "coins": user.coins, "reward": AD_REWARD}

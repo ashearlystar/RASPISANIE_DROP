@@ -2085,25 +2085,31 @@ function closeAdModal() {
   $("#adModal").classList.remove("open");
 }
 
-function claimAd() {
+async function claimAd() {
   const btn = $("#adClaimBtn");
   if (btn.disabled) return;
-  coins += AD_REWARD;
-  store.set("adStartedAt", 0); // сбрасываем, следующий раз — новые 20 сек
-  save();
-  closeAdModal();
-  setMsg("#telMsg", "success", `+${AD_REWARD} шышиш! Спасибо за поддержку`, "✦", 3000);
-}
+  btn.disabled = true;
 
-$("#adBtn").onclick = openAdModal;
-$("#adModalClose").onclick = () => {
-  if ($("#adModalClose").disabled) return;
-  closeAdModal();
-};
-$("#adClaimBtn").onclick = claimAd;
-$("#adModal").onclick = (e) => {
-  if (e.target.id === "adModal" && !$("#adModalClose").disabled) closeAdModal();
-};
+  try {
+    const res = await apiFetch("/actions/ad-claim", { method: "POST" });
+    const data = await res.json();
+
+    if (!res.ok) {
+      setMsg("#telMsg", "warning", data.detail || "Не удалось получить награду", "!", 3000);
+      btn.disabled = false;
+      return;
+    }
+
+    coins = data.coins;
+    syncCoinsUI();
+    store.set("adStartedAt", 0);
+    closeAdModal();
+    setMsg("#telMsg", "success", `+${data.reward} шышиш! Спасибо за поддержку`, "✦", 3000);
+  } catch (e) {
+    console.error("Ошибка получения награды за рекламу:", e);
+    btn.disabled = false;
+  }
+}
 
 // === VK AUTH ===
 async function loginWithVK() {
@@ -2173,20 +2179,38 @@ $("#logoutBtn").onclick = () => {
   location.reload();
 };
 
-// === ГОСТЕВОЙ ВХОД (ТЕСТОВЫЙ) ===
+// === ГОСТЕВОЙ ВХОД (ОСНОВНОЙ) ===
+function getOrCreateGuestId() {
+  let gid = localStorage.getItem("guest_id");
+  if (!gid) {
+    gid = (window.crypto && crypto.randomUUID)
+      ? crypto.randomUUID()
+      : "guest-" + Date.now() + "-" + Math.random().toString(36).slice(2, 12);
+    localStorage.setItem("guest_id", gid);
+  }
+  return gid;
+}
+
 document.getElementById("guestLoginBtn").onclick = async () => {
   try {
-    const testRes = await fetch(`${API_URL}/auth/test`, { method: "POST" });
-    const data = await testRes.json();
+    const guestId = getOrCreateGuestId();
+    const res = await fetch(`${API_URL}/auth/guest`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ guest_id: guestId })
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      alert("Ошибка гостевого входа: " + (data.detail || "неизвестная ошибка"));
+      return;
+    }
 
     authToken = data.access_token;
     localStorage.setItem("auth_token", authToken);
     localStorage.setItem("is_guest", "true");
     localStorage.setItem("auth_method", "guest");
-    // Прячем модалку входа
     document.getElementById("loginModal").style.display = "none";
 
-    // Запускаем загрузку прогресса
     initServerSync();
   } catch (e) {
     console.error("Ошибка гостевого входа:", e);
