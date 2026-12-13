@@ -2372,6 +2372,26 @@ async function claimAd() {
   }
 }
 
+document.addEventListener("DOMContentLoaded", () => {
+  const adBtn = $("#adBtn");
+  if (adBtn) adBtn.onclick = openAdModal;
+
+  const adModalClose = $("#adModalClose");
+  if (adModalClose) adModalClose.onclick = closeAdModal;
+
+  const adClaimBtn = $("#adClaimBtn");
+  if (adClaimBtn) adClaimBtn.onclick = claimAd;
+
+  const adModal = $("#adModal");
+  if (adModal) {
+    adModal.onclick = e => {
+      if (e.target === adModal && adModalClose && !adModalClose.disabled) {
+        closeAdModal();
+      }
+    };
+  }
+});
+
 // === VK AUTH ===
 async function loginWithVK() {
   try {
