@@ -780,25 +780,78 @@ $("#resultBackCase").onclick = () => {
   openCase(curIdx, activeDept, false);
 };
 $("#resultSpinAgain").onclick = () => openCase(curIdx, activeDept, true);
-function finish() {
+let caseFinishInFlight = false;
+
+async function finish() {
+  if (caseFinishInFlight) return;
+  caseFinishInFlight = true;
   $("#result").classList.remove("inventory-view");
   spinning = false;
-  const it = { g: winner, d: curIdx, r: cur.rar[winner], p: part, ...(Math.random() < LOCK_CHANCE && { x: true }) };
-  inv.push(it);
-  st.history.unshift({ ...it, t: Date.now() }); st.history = st.history.slice(0, 50);
-  if (!cur.dropped.includes(winner)) cur.dropped.push(winner);
-  let note = "";
-  const commonsLeft = cur.list.some(g => cur.rar[g] === "common" && !cur.dropped.includes(g));
-  if (!commonsLeft) {
-    newRound(curIdx, activeDept); note = "Все Common выпали — кейс обновлён";
+
+  try {
+    const res = await apiFetch("/actions/open-case", {
+      method: "POST",
+      body: JSON.stringify({ day_index: curIdx, dept_id: activeDept })
+    });
+    const data = await res.json().catch(() => ({}));
+
+    if (!res.ok) {
+      setMsg("#spinNote", "warning", data.detail || "Не удалось открыть кейс", "!", 3000);
+      btn.disabled = coins < 10;
+      setSpinBtnText("Открыть кейс");
+      return;
+    }
+
+    const it = data.item;
+    winner = it.g;
+    part = it.p;
+
+    if (typeof data.coins === "number") {
+      coins = data.coins;
+      syncCoinsUI();
+    }
+    if (data.rounds) {
+      rounds = data.rounds;
+      store.set("rounds", rounds);
+      cur = R(curIdx, activeDept);
+    }
+    if (Array.isArray(data.history)) {
+      st.history = data.history;
+      store.set("hist2", st.history);
+    }
+
+    // Подтягиваем актуальный инвентарь с сервера и обновляем его локальную подпись
+    const stateRes = await apiFetch("/users/me/state");
+    if (stateRes.ok) {
+      const serverState = await stateRes.json();
+      if (Array.isArray(serverState.inventory)) {
+        inv = serverState.inventory;
+        lastSavedInvSig = invSignature(inv);
+        store.set("inv", inv);
+      }
+    } else {
+      inv.push(it);
+      lastSavedInvSig = invSignature(inv);
+      store.set("inv", inv);
+    }
+
+    const lb = $("#resultLabel");
+    lb.textContent = `${it.g} • ${RN[it.r]} • ${PARTS_L[it.p]} • ${DAYS[it.d][0]}${it.x ? " • зашифровано" : ""}`;
+    lb.style.color = COL[it.r];
+    $("#resultNote").innerHTML = "";
+
+    const noteHTML = data.resetNote ? `<div class="result-note-badge">✦ ${esc(data.resetNote)}</div>` : "";
+    $("#panel").innerHTML = lessonsHTML(it.g, it.d, it.p, !!it.x) + noteHTML;
+    navigator.vibrate?.([20, 40, 20]);
+    showStage("result");
+  } catch (err) {
+    console.error("Ошибка открытия кейса:", err);
+    setMsg("#spinNote", "warning", "Ошибка сети при открытии кейса", "!", 3000);
+    btn.disabled = coins < 10;
+    setSpinBtnText("Открыть кейс");
+  } finally {
+    caseFinishInFlight = false;
   }
-  coins -= 10;
-  save();
-  const lb = $("#resultLabel"); lb.textContent = `${it.g} • ${RN[it.r]} • ${PARTS_L[it.p]} • ${DAYS[it.d][0]}${it.x ? " • зашифровано" : ""}`; lb.style.color = COL[it.r];
-  $("#resultNote").innerHTML = "";
-  const noteHTML = note ? `<div class="result-note-badge">✦ ${note}</div>` : "";
-  $("#panel").innerHTML = lessonsHTML(it.g, it.d, it.p, it.x) + noteHTML;
-  navigator.vibrate?.([20, 40, 20]); showStage("result");
 }
 /* ================= INVENTORY ================= */
 let sortBy = "rarity", rev = false, view = [];

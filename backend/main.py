@@ -994,3 +994,125 @@ def tap_telifon(user_id: int = Depends(get_current_user_id), db: Session = Depen
     db.commit()
 
     return {"status": "ok", "coins": user.coins, "reward": TAP_REWARD}
+
+import json
+from pathlib import Path
+
+CASE_PRICE = 10
+LOCK_CHANCE = 0.15
+DEFAULT_N = 5
+DAYS_CODES = ["ПН", "ВТ", "СР", "ЧТ", "ПТ", "СБ"]
+
+GROUPS = [
+    "601-31", "601-41", "601-51", "601-61", "602-31", "602-41", "602-51", "602-61",
+    "603-31", "603-41", "603-51", "603-52", "603-61", "603-62", "604-31", "604-41",
+    "604-51", "604-61", "605-31", "605-41", "605-51", "605-61", "606-31", "606-32",
+    "606-41", "606-42", "606-51", "606-52", "606-61", "606-62", "607-31", "607-32",
+    "607-41", "607-42", "607-51", "607-52", "607-61", "607-62", "608-31", "608-32",
+    "608-41", "608-51", "608-61", "608-62", "609-31", "609-32", "609-41", "609-42",
+    "609-51", "609-52", "609-61", "609-62", "610-61"
+]
+
+DEPARTMENTS = {
+    "pi-uts": {"name": "ПИ + УТС", "groups": [g for g in GROUPS if g.startswith("609-") or g.startswith("605-")]},
+    "tit-eie": {"name": "ТиТ + ЭиЭ", "groups": [g for g in GROUPS if g.startswith("603-") or g.startswith("610-")]},
+    "itiss-isit": {"name": "ИТиСС + ИСиТ", "groups": [g for g in GROUPS if g.startswith("604-") or g.startswith("607-")]},
+    "ivt-pmii": {"name": "ИиВТ + ПМиИ", "groups": [g for g in GROUPS if g.startswith("601-") or g.startswith("606-")]},
+    "physics-build": {"name": "Физика + Строительство", "groups": [g for g in GROUPS if g.startswith("602-") or g.startswith("608-")]},
+}
+
+FIX_WEIGHTS = {"rare": 0.13, "mythic": 0.08, "legendary": 0.03}
+DATA_DIR = Path(__file__).resolve().parent / "data"
+_SCH_CACHE: Dict[str, Optional[dict]] = {}
+
+def _load_group_schedule(group: str) -> Optional[dict]:
+    if group in _SCH_CACHE:
+        return _SCH_CACHE[group]
+    path = DATA_DIR / f"{group}.json"
+    if not path.exists():
+        _SCH_CACHE[group] = None
+        return None
+    try:
+        _SCH_CACHE[group] = json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        _SCH_CACHE[group] = None
+    return _SCH_CACHE[group]
+
+def _slot_count(group: str, day_idx: int) -> int:
+    sch = _load_group_schedule(group)
+    day_code = DAYS_CODES[day_idx]
+    raw = (sch or {}).get("days", {}).get(day_code)
+    if not isinstance(raw, list):
+        return DEFAULT_N
+    nums = {
+        x.get("num") for x in raw
+        if isinstance(x, dict) and str(x.get("subject") or "").strip() and x.get("num") is not None
+    }
+    return len(nums) if nums else DEFAULT_N
+
+def _sizes(n: int) -> List[int]:
+    if n <= 1:
+        return [n]
+    if n == 2:
+        return [1, 1]
+    if n == 3:
+        return [1, 1, 1]
+    if n == 4:
+        return [2, 2]
+    s = n // 3
+    return [s, n - 2 * s, s]
+
+def _need_parts(group: str, day_idx: int) -> List[int]:
+    k = len(_sizes(_slot_count(group, day_idx)))
+    if k == 1:
+        return [3]
+    if k == 2:
+        return [0, 2]
+    return [0, 1, 2]
+
+def _new_round(day_idx: int, dept_id: str, user_group: Optional[str]) -> dict:
+    dept = DEPARTMENTS.get(dept_id) or DEPARTMENTS["pi-uts"]
+    lst = list(dept["groups"])
+    rar = {g: "common" for g in lst}
+    candidates = sorted(
+        [g for g in lst if len(_sizes(_slot_count(g, day_idx))) == 3],
+        key=lambda g: _slot_count(g, day_idx),
+        reverse=True,
+    )
+    if len(candidates) >= 1:
+        rar[candidates[0]] = "mythic"
+    if len(candidates) >= 2:
+        rar[candidates[1]] = "rare"
+    legendary = user_group if user_group in lst else (candidates[2] if len(candidates) >= 3 else (candidates[0] if candidates else lst[0]))
+    if legendary:
+        rar[legendary] = "legendary"
+    return {"list": lst, "rar": rar, "dropped": [], "deptId": dept_id, "day": day_idx}
+
+def _pick_winner(round_obj: dict) -> str:
+    pool = [g for g in round_obj["list"] if g not in round_obj["dropped"]]
+    if not pool:
+        return round_obj["list"][0]
+    weights: Dict[str, float] = {}
+    fixed = 0.0
+    for g in pool:
+        f = FIX_WEIGHTS.get(round_obj["rar"].get(g))
+        if f:
+            weights[g] = f
+            fixed += f
+    commons = [g for g in pool if round_obj["rar"].get(g) == "common"]
+    if commons:
+        each = max(0.0, 1.0 - fixed) / len(commons)
+        for g in commons:
+            weights[g] = each
+    else:
+        total = sum(weights.get(g, 0.0) for g in pool) or len(pool)
+        for g in pool:
+            weights[g] = (weights.get(g, 1.0) / total)
+
+    r_val = random.random()
+    acc = 0.0
+    for g in pool:
+        acc += weights.get(g, 0.0)
+        if r_val < acc:
+            return g
+    return pool[-1]
