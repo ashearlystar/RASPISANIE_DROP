@@ -1490,27 +1490,31 @@ function spinCollection() {
   })(t0);
 }
 
+let pendingColResult = null;
+let colRequestPromise = null;
+let colFinishInFlight = false;
+
 async function colFinish() {
+  if (colFinishInFlight) return;
+  colFinishInFlight = true;
   colSpinning = false;
-  const reward = colWinner, c = colCurrentCase;
-  if (!reward || !c) return;
-  if (tele.coins < c.price) return;
+
+  const c = colCurrentCase;
+  if (!c) {
+    colFinishInFlight = false;
+    return;
+  }
 
   try {
-    const res = await apiFetch("/actions/open-collection", {
-      method: "POST",
-      body: JSON.stringify({ case_id: c.id })
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      setMsg("#collectionOpenHint", "warning", data.detail || "Не удалось открыть коллекцию", "!", 3000);
+    const data = pendingColResult || (colRequestPromise ? await colRequestPromise : null);
+    if (!data || !data.reward_id) {
       const btn = $("#collectionOpenBtn");
       btn.innerHTML = `<span class="btn-star">✦</span><span class="btn-main">Открыть коллекцию<small>за ${c.price} телифокоинов</small></span>`;
       btn.disabled = tele.coins < c.price;
       return;
     }
 
-    const finalReward = collectionSkin(data.reward_id) || reward;
+    const finalReward = collectionSkin(data.reward_id) || colWinner;
     const wasReset = Boolean(data.was_reset);
 
     if (data.tele) {
@@ -1551,8 +1555,15 @@ async function colFinish() {
     renderTele();
     navigator.vibrate?.([20, 40, 20]);
   } catch (err) {
-    console.error("Ошибка открытия коллекции:", err);
-    setMsg("#collectionOpenHint", "warning", "Ошибка сети при открытии коллекции", "!", 3000);
+    console.error("Ошибка завершения открытия коллекции:", err);
+    setMsg("#collectionOpenHint", "warning", "Ошибка при открытии коллекции", "!", 3000);
+    const btn = $("#collectionOpenBtn");
+    btn.innerHTML = `<span class="btn-star">✦</span><span class="btn-main">Открыть коллекцию<small>за ${c.price} телифокоинов</small></span>`;
+    btn.disabled = tele.coins < c.price;
+  } finally {
+    pendingColResult = null;
+    colRequestPromise = null;
+    colFinishInFlight = false;
   }
 }
 $("#petNameInput").oninput = e => {
@@ -2064,18 +2075,53 @@ $("#collectionOpenBtn").onclick = () => {
     setMsg("#collectionOpenHint", "warning", "Покорми телифон полным расписанием, чтобы получить телифокоины", "!");
     return;
   }
+
   colCurrentCase = c;
-  ensureCollectionPool(c);
-  colWinner = pickColWinner(c.rewards, c.id);
-  if (!colWinner) {
-    setMsg("#collectionOpenHint", "warning", "Все скины уже выпали. Кейс обновится, когда выпадут все Common", "!");
-    return;
-  }
+  pendingColResult = null;
+  colRequestPromise = null;
+
+  const available = ensureCollectionPool(c);
+  colWinner = pickColWinner(c.rewards, c.id) || available[0] || c.rewards[0];
   setColWinnerCard(colWinner);
+
   $("#collectionOpenHint").innerHTML = "";
   const btn = $("#collectionOpenBtn");
   btn.innerHTML = '<span class="btn-star">✦</span><span class="btn-main">Открытие...</span>';
   btn.disabled = true;
+
+  const id = ++colSpinId;
+  colRequestPromise = apiFetch("/actions/open-collection", {
+    method: "POST",
+    body: JSON.stringify({ case_id: c.id })
+  })
+    .then(async res => {
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.detail || "Не удалось открыть коллекцию");
+      }
+      return data;
+    })
+    .then(data => {
+      if (id !== colSpinId) return null;
+      pendingColResult = data;
+      const srvReward = collectionSkin(data.reward_id);
+      if (srvReward) {
+        colWinner = srvReward;
+        setColWinnerCard(srvReward);
+      }
+      return data;
+    })
+    .catch(err => {
+      if (id !== colSpinId) return null;
+      colSpinId++;
+      colSpinning = false;
+      btn.innerHTML = `<span class="btn-star">✦</span><span class="btn-main">Открыть коллекцию<small>за ${c.price} телифокоинов</small></span>`;
+      btn.disabled = tele.coins < c.price;
+      setMsg("#collectionOpenHint", "warning", err.message || "Ошибка при открытии коллекции", "!", 3000);
+      colPlace(COL_START * colTrackMetrics().pitch);
+      return null;
+    });
+
   requestAnimationFrame(() => {
     colPlace(COL_START * colTrackMetrics().pitch);
     requestAnimationFrame(() => spinCollection());

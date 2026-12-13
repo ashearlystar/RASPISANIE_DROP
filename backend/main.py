@@ -46,6 +46,12 @@ APP_TZ = ZoneInfo("Asia/Yekaterinburg")
 def get_today() -> date:
     return datetime.now(APP_TZ).date()
 
+AD_COOLDOWN_SEC = 19
+AD_REWARD = 100
+
+TAP_COOLDOWN_SEC = 0.30
+TAP_REWARD = 1
+
 def is_telifon_dead(telifon_state):
     """True, если телифон не кормили 2+ дня."""
     last = telifon_state.get("last_fed") or telifon_state.get("last") or ""
@@ -531,9 +537,6 @@ async def telifon_reminder_cron(secret: str = "", db: Session = Depends(get_db))
         for user in users:
             telifon = user.telifon_state or {}
             print(f"🔍 USER {user.name} | tg_id={user.telegram_id} | telifon_state={telifon}")
-            if telifon.get("last_fed", "") == today or telifon.get("last", "") == today:
-                continue
-            telifon = user.telifon_state or {}
 
             # Проверяем "последний раз кормили" (поддерживаем оба варианта имени поля)
             last_fed = telifon.get("last_fed") or telifon.get("last") or ""
@@ -728,6 +731,7 @@ async def telegram_webhook(request: Request, background_tasks: BackgroundTasks, 
                 button = {"text": "🔔 Подписаться на уведомления", "callback_data": "sub"}
 
             user.telifon_state = state
+            flag_modified(user, "telifon_state")
             db.commit()
 
             # Всплывающее уведомление (alert)
@@ -971,8 +975,7 @@ async def vk_webhook(
 def ping():
     return {"status": "ok"}
 
-AD_COOLDOWN_SEC = 19
-AD_REWARD = 100
+
 
 @app.post("/api/actions/ad-claim")
 def claim_ad_reward(user_id: int = Depends(get_current_user_id), db: Session = Depends(get_db)):
@@ -997,8 +1000,7 @@ def claim_ad_reward(user_id: int = Depends(get_current_user_id), db: Session = D
 
     return {"status": "ok", "coins": user.coins, "reward": AD_REWARD}
 
-TAP_COOLDOWN_SEC = 0.30
-TAP_REWARD = 1
+
 
 @app.post("/api/actions/tap")
 def tap_telifon(user_id: int = Depends(get_current_user_id), db: Session = Depends(get_db)):
@@ -1319,8 +1321,8 @@ COLLECTION_CASES: Dict[str, Dict[str, Any]] = {
     "devs": {
         "price": 3,
         "rewards": [
-            {"id": "dev-2", "chance": 54},
-            {"id": "dev-1", "chance": 54},
+            {"id": "dev-2", "chance": 49},
+            {"id": "dev-1", "chance": 50},
             {"id": "dev-3", "chance": 1},
         ],
     },
