@@ -198,15 +198,29 @@ delete tele.last_fed;
 if (!Array.isArray(tele.skins)) tele.skins = [];
 if (!tele.skins.includes("default")) tele.skins.unshift("default");
 if (!tele.skin) tele.skin = "default";
-const save = () => {
+
+let saveTimer = null;
+let saveInFlight = false;
+let saveQueued = false;
+let lastSavedInvSig = "";
+
+const invSignature = (list) =>
+  JSON.stringify((list || []).map(x => [x.g, x.d, x.r, x.p, !!x.x]));
+
+const save = ({ forceInv = false } = {}) => {
   // 1. Мгновенно обновляем UI
   $("#coins").textContent = coins;
   document.body.classList.toggle("has-group", !!st.group);
+  store.set("coins", coins);
+  store.set("tele", tele);
+  store.set("group", st.group);
+  store.set("inv", inv);
 
   // 2. Если нет токена (не авторизованы), выходим
   if (!authToken) return;
 
-  console.log("SAVE payload:", { teleName: tele?.name, invLen: inv?.length, inv });
+  const currentInvSig = invSignature(inv);
+  const shouldSendInv = forceInv || currentInvSig !== lastSavedInvSig;
 
   // 3. Собираем пакет данных
   const payload = {
@@ -216,16 +230,37 @@ const save = () => {
     collectionDropped: collectionDropped,
     history: st.history,
     group: st.group,
-    inventory: inv
+    ...(shouldSendInv ? { inventory: inv } : {})
   };
 
-  // 4. Отправляем данные на сервер через apiFetch (с токеном)
+  if (saveInFlight) {
+    saveQueued = true;
+    return;
+  }
+
+  saveInFlight = true;
   apiFetch(`/users/me/save`, {
     method: 'PUT',
     body: JSON.stringify(payload)
   }).then(res => {
-    if (res.ok) console.log("💾 Прогресс сохранен в БД");
-  }).catch(err => console.error("Ошибка сохранения:", err));
+    if (res.ok) {
+      if (shouldSendInv) lastSavedInvSig = currentInvSig;
+      console.log("💾 Прогресс сохранен в БД");
+    }
+  }).catch(err => {
+    console.error("Ошибка сохранения:", err);
+  }).finally(() => {
+    saveInFlight = false;
+    if (saveQueued) {
+      saveQueued = false;
+      save({ forceInv: true });
+    }
+  });
+};
+
+const scheduleSave = (delay = 600, opts = {}) => {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => save(opts), delay);
 };
 
 const say = (id, t) => $(id).textContent = t;
@@ -1230,7 +1265,10 @@ function colFinish() {
   renderTele();
   navigator.vibrate?.([20, 40, 20]);
 }
-$("#petNameInput").oninput = e => { tele.name = e.target.value.slice(0, 16); save(); };
+$("#petNameInput").oninput = e => {
+  tele.name = e.target.value.slice(0, 16);
+  scheduleSave(600);
+};
 function spawnFloatCoin(x, y) {
   const pet = $("#pet");
   if (!pet) return;
@@ -1538,6 +1576,7 @@ async function initServerSync() {
       collectionDropped = state.collectionDropped;
       st.group = state.group;
       inv = state.inventory;
+      lastSavedInvSig = invSignature(inv);
       st.history = state.history || [];
 
       // Мгновенно обновляем имя и аватар в сайдбаре и профиле
@@ -1548,7 +1587,6 @@ async function initServerSync() {
       $("#name").value = st.name;
       // ----------------------------
 
-      save();
       renderCases();
       renderTele();
       renderProfile();

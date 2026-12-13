@@ -354,14 +354,15 @@ def save_my_state(state: SaveStateSchema, user_id: int = Depends(get_current_use
     user.group_name = state.group
     user.history_state = state.history
 
-    db.query(models.InventoryItem).filter(models.InventoryItem.user_id == user_id).delete(synchronize_session=False)
-    
-    for item in state.inventory:
-        new_item = models.InventoryItem(
-            user_id=user_id, group_name=item.g, day_index=item.d,
-            rarity=item.r, part=item.p, is_locked=1 if item.x else 0
-        )
-        db.add(new_item)
+    # Удаляем и перезаписываем инвентарь ТОЛЬКО если он передан в запросе
+    if state.inventory is not None:
+        db.query(models.InventoryItem).filter(models.InventoryItem.user_id == user_id).delete(synchronize_session=False)
+        for item in state.inventory:
+            new_item = models.InventoryItem(
+                user_id=user_id, group_name=item.g, day_index=item.d,
+                rarity=item.r, part=item.p, is_locked=1 if item.x else 0
+            )
+            db.add(new_item)
 
     db.commit()
     return {"status": "success"}
