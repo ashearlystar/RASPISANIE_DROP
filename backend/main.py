@@ -129,7 +129,7 @@ class SaveStateSchema(BaseModel):
     rounds: Dict[str, Any]
     collectionDropped: Dict[str, Any]
     history: List[Dict[str, Any]]
-    inventory: List[ItemSchema]
+    inventory: Optional[List[ItemSchema]] = None
     group: Optional[str] = None
 
 # --- ЭНДПОИНТЫ АВТОРИЗАЦИИ ---
