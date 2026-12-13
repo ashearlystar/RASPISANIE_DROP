@@ -217,7 +217,10 @@ const save = ({ forceInv = false } = {}) => {
   store.set("inv", inv);
 
   // 2. Если нет токена (не авторизованы), выходим
-  if (!authToken) return;
+  if (!authToken) {
+    setSyncLoading(false);
+    return;
+  }
 
   const currentInvSig = invSignature(inv);
   const shouldSendInv = forceInv || currentInvSig !== lastSavedInvSig;
@@ -1460,6 +1463,7 @@ $("#name").oninput = e => { st.name = e.target.value; store.set("name", st.name)
 /* ================= START ================= */
 
 async function initServerSync() {
+  setSyncLoading(true);
   // 1. Проверяем, вернулись ли мы из OAuth (VK или Telegram)
   const urlParams = new URLSearchParams(window.location.search);
   const code = urlParams.get('code');
@@ -1619,8 +1623,11 @@ async function initServerSync() {
       const state = await stateRes.json();
       st.name = state.name;
       coins = state.coins;
+      store.set("coins", coins);
+      const coinsEl = $("#coins");
+      if (coinsEl) coinsEl.textContent = coins;
+
       Object.assign(tele, state.tele);
-      delete tele.last_fed;
       delete tele.last_fed;
       tele.tg_notifications = Boolean(state.tele?.tg_notifications);
       tele.vk_notifications = Boolean(state.tele?.vk_notifications);
@@ -1631,26 +1638,48 @@ async function initServerSync() {
       lastSavedInvSig = invSignature(inv);
       st.history = state.history || [];
 
-      // Мгновенно обновляем имя и аватар в сайдбаре и профиле
       const ru = $("#railUser"), rg = $("#railGroup"), ra = $("#railAvatarImg");
       if (ru) ru.textContent = st.name || "Студент";
       if (rg) rg.textContent = st.group ? `Группа ${st.group}` : "Группа не выбрана";
       if (ra) ra.src = st.avatar;
       $("#name").value = st.name;
-      // ----------------------------
 
       renderCases();
       renderTele();
       renderProfile();
-      document.getElementById("loginModal").style.display = "none"; // Прячем окно
+      if (typeof renderInv === "function") renderInv();
+      document.getElementById("loginModal").style.display = "none";
       console.log("✅ Прогресс успешно загружен с сервера!");
-      // Если группы нет — просим выбрать
       if (!st.group) openPicker();
     }
   } catch (err) {
-    console.error("❌ Не удалось подключиться к серверу.", err);
+    console.error("Ошибка синхронизации:", err);
+  } finally {
+    // Скрываем оверлей в любом случае, чтобы экран не завис
+    setSyncLoading(false);
   }
 }
+
+function syncCoinsUI() {
+  store.set("coins", coins);
+  const el = $("#coins");
+  if (el) el.textContent = coins;
+}
+
+function setSyncLoading(show) {
+  const el = document.getElementById("syncLoader");
+  if (el) el.style.display = show ? "flex" : "none";
+}
+
+const urlParams = new URLSearchParams(location.search);
+const hasOAuthCode = Boolean(urlParams.get("code"));
+const hasSavedAuth = Boolean(authToken || localStorage.getItem("auth_token"));
+
+if (hasOAuthCode || hasSavedAuth) {
+  setSyncLoading(true);
+}
+
+// === ЗАПУСК ИГРЫ ===
 
 // === ЗАПУСК ИГРЫ ===
 Object.keys(rounds).forEach(k => {
