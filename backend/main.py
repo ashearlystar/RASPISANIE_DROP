@@ -368,8 +368,9 @@ def save_my_state(state: SaveStateSchema, user_id: int = Depends(get_current_use
 
     # Защищаем серверные поля внутри telifon_state от подмены через save
     merged_tele["coins"] = prev_tele.get("coins", 0)
-    if "last_ad_claim_ts" in prev_tele:
-        merged_tele["last_ad_claim_ts"] = prev_tele["last_ad_claim_ts"]
+    for server_key in ("last_ad_claim_ts", "last_tap_ts"):
+        if server_key in prev_tele and server_key not in merged_tele:
+            merged_tele[server_key] = prev_tele[server_key]
 
     for flag in ("tg_notifications", "vk_notifications"):
         if flag not in merged_tele and flag in prev_tele:
@@ -970,3 +971,26 @@ def claim_ad_reward(user_id: int = Depends(get_current_user_id), db: Session = D
     db.commit()
 
     return {"status": "ok", "coins": user.coins, "reward": AD_REWARD}
+
+TAP_COOLDOWN_SEC = 0.30
+TAP_REWARD = 1
+
+@app.post("/api/actions/tap")
+def tap_telifon(user_id: int = Depends(get_current_user_id), db: Session = Depends(get_db)):
+    user = db.query(models.User).filter(models.User.id == user_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    tele = dict(user.telifon_state or {})
+    now_ts = datetime.now(timezone.utc).timestamp()
+    last_tap_ts = float(tele.get("last_tap_ts") or 0)
+
+    if (now_ts - last_tap_ts) < TAP_COOLDOWN_SEC:
+        raise HTTPException(status_code=429, detail="Слишком частые тапы")
+
+    user.coins = (user.coins or 0) + TAP_REWARD
+    tele["last_tap_ts"] = now_ts
+    user.telifon_state = tele
+    db.commit()
+
+    return {"status": "ok", "coins": user.coins, "reward": TAP_REWARD}

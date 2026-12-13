@@ -1342,10 +1342,18 @@ function spawnFloatCoin(x, y) {
   setTimeout(() => c.remove(), 950);
 }
 
-$("#pet").onclick = e => {
+let tapRequestInFlight = false;
+
+$("#pet").onclick = async e => {
   const now = Date.now();
-  if (now - lastTapAt < TAP_COOLDOWN) { setMsg("#telTapMsg", "warning", "Не так быстро! Подожди мгновение", "!", 1000); return; }
-  lastTapAt = now; coins += 1;
+  if (now - lastTapAt < TAP_COOLDOWN) {
+    setMsg("#telTapMsg", "warning", "Не так быстро! Подожди мгновение", "!", 1000);
+    return;
+  }
+  if (tapRequestInFlight) return;
+
+  lastTapAt = now;
+  tapRequestInFlight = true;
 
   spawnFloatCoin(e.clientX, e.clientY);
 
@@ -1355,7 +1363,29 @@ $("#pet").onclick = e => {
   pet.classList.add("tap-pop");
   setTimeout(() => pet.classList.remove("tap-pop"), 260);
 
-  save(); renderTele(); setMsg("#telTapMsg", "success", "+1 шышиш", "✦", 1000);
+  // Оптимистично обновляем счётчик для мгновенного отклика
+  coins += 1;
+  syncCoinsUI();
+  setMsg("#telTapMsg", "success", "+1 шышиш", "✦", 1000);
+
+  try {
+    const res = await apiFetch("/actions/tap", { method: "POST" });
+    const data = await res.json().catch(() => ({}));
+
+    if (res.ok && typeof data.coins === "number") {
+      coins = data.coins;
+      syncCoinsUI();
+    } else if (res.status === 429) {
+      // Если сервер отклонил из-за сетевого джиттера — откатываем локальный +1
+      coins = Math.max(0, coins - 1);
+      syncCoinsUI();
+      setMsg("#telTapMsg", "warning", "Не так быстро! Подожди мгновение", "!", 1000);
+    }
+  } catch (err) {
+    console.error("Ошибка тапа по телифону:", err);
+  } finally {
+    tapRequestInFlight = false;
+  }
 };
 
 $("#reviveBtn").onclick = async () => {
