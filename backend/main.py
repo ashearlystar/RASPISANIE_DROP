@@ -406,6 +406,7 @@ SERVER_TELE_KEYS = (
     "skins",
     "skin",
     "last",
+    "born",
     "last_ad_claim_ts",
     "last_tap_ts",
 )
@@ -437,37 +438,41 @@ def save_my_state(
     # user.coins намеренно НЕ изменяем из state.coins — только через /api/actions/*
     user.telifon_state = merged_tele
     flag_modified(user, "telifon_state")
+
     server_rounds = copy.deepcopy(user.rounds_state or {})
-    client_rounds = copy.deepcopy(state.rounds or {})
-    for r_key, r_val in client_rounds.items():
-        if r_key not in server_rounds:
-            server_rounds[r_key] = r_val
+    client_rounds = state.rounds or {}
+    for r_key in client_rounds.keys():
+        if r_key not in server_rounds and ":" in r_key:
+            dept_part, day_part = r_key.split(":", 1)
+            try:
+                day_idx = int(day_part)
+            except ValueError:
+                continue
+            if dept_part in DEPARTMENTS and 0 <= day_idx <= 5:
+                server_rounds[r_key] = _new_round(day_idx, dept_part, user.group_name)
     user.rounds_state = server_rounds
     flag_modified(user, "rounds_state")
+
     server_dropped = copy.deepcopy(user.collection_dropped or {})
-    client_dropped = copy.deepcopy(state.collectionDropped or {})
-    for c_key, c_val in client_dropped.items():
-        if c_key not in server_dropped:
-            server_dropped[c_key] = c_val
+    client_dropped = state.collectionDropped or {}
+    if isinstance(client_dropped, dict):
+        for c_key, c_val in client_dropped.items():
+            if c_key not in server_dropped and c_key in COLLECTION_CASES and isinstance(c_val, list):
+                valid_ids = {r["id"] for r in COLLECTION_CASES[c_key]["rewards"]}
+                filtered = []
+                for skin_id in c_val:
+                    if isinstance(skin_id, str) and skin_id in valid_ids and skin_id not in filtered:
+                        filtered.append(skin_id)
+                if filtered:
+                    server_dropped[c_key] = filtered
     user.collection_dropped = server_dropped
     flag_modified(user, "collection_dropped")
-    user.group_name = state.group
-    user.history_state = state.history
 
-    if state.inventory is not None:
-        db.query(models.InventoryItem).filter(
-            models.InventoryItem.user_id == user_id
-        ).delete(synchronize_session=False)
-        for item in state.inventory:
-            new_item = models.InventoryItem(
-                user_id=user_id,
-                group_name=item.g,
-                day_index=item.d,
-                rarity=item.r,
-                part=item.p,
-                is_locked=1 if item.x else 0,
-            )
-            db.add(new_item)
+    if state.group in GROUPS or state.group is None:
+        user.group_name = state.group
+    if isinstance(state.history, list):
+        user.history_state = state.history[:50]
+        flag_modified(user, "history_state")
 
     db.commit()
     return {"status": "success"}
