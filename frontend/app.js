@@ -1032,12 +1032,21 @@ async function itemMenu(it) {
       coins = data.coins;
       syncCoinsUI();
     }
+    if (a === "unlock") {
+      const idx = inv.findIndex(x => same(x, it));
+      if (idx >= 0) {
+        inv.splice(idx, 1);
+        inv.push({ g: it.g, d: it.d, r: it.r, p: it.p, x: false });
+      }
+      store.set("inv", inv);
+      lastSavedInvSig = invSignature(inv);
+      renderInv();
+      renderCases();
+      return viewItem(data.item || { g: it.g, d: it.d, r: it.r, p: it.p, x: false });
+    }
     await refreshServerInventoryAndState();
     renderInv();
     renderCases();
-    if (a === "unlock" && data.item) {
-      return viewItem(data.item);
-    }
   } catch (err) {
     console.error("Ошибка действия с предметом:", err);
   }
@@ -1500,6 +1509,7 @@ async function colFinish() {
   colSpinning = false;
 
   const c = colCurrentCase;
+  const btn = $("#collectionOpenBtn");
   if (!c) {
     colFinishInFlight = false;
     return;
@@ -1508,23 +1518,34 @@ async function colFinish() {
   try {
     const data = pendingColResult || (colRequestPromise ? await colRequestPromise : null);
     if (!data || !data.reward_id) {
-      const btn = $("#collectionOpenBtn");
-      btn.innerHTML = `<span class="btn-star">✦</span><span class="btn-main">Открыть коллекцию<small>за ${c.price} телифокоинов</small></span>`;
-      btn.disabled = tele.coins < c.price;
-      return;
+      throw new Error("Сервер не вернул выпавший скин");
     }
 
-    const finalReward = collectionSkin(data.reward_id) || colWinner;
+    const finalReward = collectionSkin(data.reward_id);
+    if (!finalReward) {
+      throw new Error(`Неизвестный ID скина: ${data.reward_id}`);
+    }
+
+    colWinner = finalReward;
+    setColWinnerCard(finalReward);
+    colPlace(COL_WIN * colTrackMetrics().pitch);
+
     const wasReset = Boolean(data.was_reset);
 
     if (data.tele) {
       Object.assign(tele, data.tele);
+      delete tele.last_fed;
+      if (!Array.isArray(tele.skins)) tele.skins = ["default"];
+      if (!tele.skins.includes("default")) tele.skins.unshift("default");
+      if (!tele.skin) tele.skin = "default";
       store.set("tele", tele);
     }
     if (data.collectionDropped) {
       collectionDropped = data.collectionDropped;
       store.set("collectionDropped", collectionDropped);
     }
+
+    renderTele();
 
     const lbl = $("#collectionResultLabel");
     lbl.textContent = `${finalReward.name} • ${RN[finalReward.rarity]}`;
@@ -1546,18 +1567,17 @@ async function colFinish() {
       ${wasReset ? `<p class="collection-result-note">✦ Все Common выпали — кейс обновлён</p>` : ""}
     `;
 
-    const btn = $("#collectionOpenBtn");
     btn.innerHTML = `<span class="btn-star">✦</span><span class="btn-main">Открыть ещё раз<small>за ${c.price} телифокоинов</small></span>`;
     btn.disabled = tele.coins < c.price;
 
     $("#collectionOpening").classList.remove("active");
+    $("#telifon").classList.remove("active");
     $("#collectionResult").classList.add("active");
-    renderTele();
+    document.body.classList.add("result-active");
     navigator.vibrate?.([20, 40, 20]);
   } catch (err) {
     console.error("Ошибка завершения открытия коллекции:", err);
-    setMsg("#collectionOpenHint", "warning", "Ошибка при открытии коллекции", "!", 3000);
-    const btn = $("#collectionOpenBtn");
+    setMsg("#collectionOpenHint", "warning", err.message || "Ошибка при открытии коллекции", "!", 3000);
     btn.innerHTML = `<span class="btn-star">✦</span><span class="btn-main">Открыть коллекцию<small>за ${c.price} телифокоинов</small></span>`;
     btn.disabled = tele.coins < c.price;
   } finally {
@@ -2123,12 +2143,7 @@ $("#collectionOpenBtn").onclick = () => {
     })
     .catch(err => {
       if (id !== colSpinId) return null;
-      colSpinId++;
-      colSpinning = false;
-      btn.innerHTML = `<span class="btn-star">✦</span><span class="btn-main">Открыть коллекцию<small>за ${c.price} телифокоинов</small></span>`;
-      btn.disabled = tele.coins < c.price;
-      setMsg("#collectionOpenHint", "warning", err.message || "Ошибка при открытии коллекции", "!", 3000);
-      colPlace(COL_START * colTrackMetrics().pitch);
+      pendingColResult = { error: err.message || "Ошибка при открытии коллекции" };
       return null;
     });
 
