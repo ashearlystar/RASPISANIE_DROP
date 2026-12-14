@@ -49,7 +49,7 @@ def get_today() -> date:
 AD_COOLDOWN_SEC = 19
 AD_REWARD = 100
 
-TAP_COOLDOWN_SEC = 0.30
+TAP_COOLDOWN_SEC = 0.15
 TAP_REWARD = 1
 
 def is_telifon_dead(telifon_state):

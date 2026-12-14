@@ -1028,7 +1028,7 @@ async function sellAllInventory() {
   const ok = await choose(
     `Продать ВСЕ расписания (${count} шт.) за ${total} шышиш?`,
     [{ html: `<span style="color:#64e6a8">Да, продать всё за ${total} шышиш</span>`, val: true }],
-    "Это действие удалит все предметы из инвентаря и начислит шышиши."
+    "Это действие удалит все предметы из инвентаря и начислит шышиш."
   );
   if (!ok) return;
 
