@@ -11,8 +11,8 @@ const isVKMiniApp = new URLSearchParams(location.search).has("vk_app_id");
 
 const vkInitPromise = isVKMiniApp && window.vkBridge
   ? window.vkBridge.send("VKWebAppInit")
-      .then(() => console.log("✅ VK Bridge initialized"))
-      .catch(err => console.error("❌ VK Bridge init error:", err))
+    .then(() => console.log("✅ VK Bridge initialized"))
+    .catch(err => console.error("❌ VK Bridge init error:", err))
   : Promise.resolve();
 
 const TELEGRAM_CLIENT_ID = "9202983697";
@@ -220,6 +220,7 @@ const save = ({ forceInv = false } = {}) => {
     collectionDropped: collectionDropped,
     history: st.history,
     group: st.group,
+    avatar: st.avatar,
     ...(shouldSendInv ? { inventory: inv } : {})
   };
 
@@ -1875,10 +1876,10 @@ function renderProfile() {
   // Смена текста кнопки (теперь она выполняется ВСЕГДА)
   const logoutBtn = $("#logoutBtn");
   if (logoutBtn) {
-      const isVKApp = window.location.href.includes('vk_app_id=') || 
-                  document.referrer.includes('vk.com') || 
-                  document.referrer.includes('vk.ru');
-    
+    const isVKApp = window.location.href.includes('vk_app_id=') ||
+      document.referrer.includes('vk.com') ||
+      document.referrer.includes('vk.ru');
+
     if (isVKApp) {
       logoutBtn.style.display = "none"; // Скрываем в ВК
     } else {
@@ -1890,7 +1891,13 @@ function renderProfile() {
   }
 }
 
-$("#avatar").onclick = () => { st.avatar = AVATARS[(AVATARS.indexOf(st.avatar) + 1) % AVATARS.length]; store.set("avatar", st.avatar); renderProfile(); };
+$("#avatar").onclick = () => {
+  st.avatar = AVATARS[(AVATARS.indexOf(st.avatar) + 1) % AVATARS.length];
+  store.set("avatar", st.avatar);
+  renderProfile();
+  scheduleSave(300);
+};
+
 $("#name").oninput = e => { st.name = e.target.value; store.set("name", st.name); };
 /* ================= START ================= */
 

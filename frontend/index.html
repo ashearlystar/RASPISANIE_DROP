@@ -294,361 +294,361 @@
                 <div class="two">
                     <button id="chestBtn" class="btn glass small">Коллекции кейсов</button>
                 </div>
-            <h2>Коллекции</h2>
-            <div id="collectionCases" class="collection-cases"></div>
-        </section>
+                <h2>Коллекции</h2>
+                <div id="collectionCases" class="collection-cases"></div>
+            </section>
+            <div
+                id="collectionOpening"
+                class="stage case-opening"
+                role="dialog"
+                aria-modal="true"
+            >
+                <div class="case-open-top">
+                    <button id="collectionOpenBack" class="back-link" type="button">
+                        ←
+                        <span>Все коллекции</span>
+                    </button>
+                    <div class="case-open-title">
+                        <p class="eyebrow">TELIFON COLLECTION</p>
+                        <p id="collectionOpenTitle" class="label"></p>
+                        <span class="case-open-subtitle">
+                            Каждое открытие — новый
+        скин для твоей коллекции
+                        </span>
+                        <p id="collectionOpenHint" class="label small"></p>
+                    </div>
+                </div>
+                <div class="roulette-shell">
+                    <div class="roulette-main">
+                        <div class="roulette-caption">
+                            <span>
+                                ЛЕНТА
+                            СКИНОВ
+                            </span>
+                            <span>ПРИЗ В ЦЕНТРЕ</span>
+                        </div>
+                        <div class="strip glass tint" id="collectionStrip">
+                            <div class="track" id="collectionOpenTrack"></div>
+                            <i class="line"></i>
+                        </div>
+                        <div class="roulette-foot">
+                            <span>✦</span>
+                            Лента
+                        замедлится перед остановкой на выпавшем скине
+                        </div>
+                    </div>
+                </div>
+                <div class="spin-actions">
+                    <button id="collectionOpenBtn" class="btn glass green spin-cta" type="button">
+                        <span class="btn-star">✦</span>
+                        <span class="btn-main">
+                            Открыть коллекцию
+                            <small></small>
+                        </span>
+                    </button>
+                    <button id="collectionFastSpinBtn" class="btn glass small" type="button">Быстрая прокрутка: выкл.</button>
+                </div>
+                <div class="drop-section">
+                    <div class="drop-section-head">
+                        <div>
+                            <h3>Возможные скины</h3>
+                        </div>
+                        <span id="collectionDropCount" class="drop-count"></span>
+                    </div>
+                    <div id="collectionOpenDrops" class="drops"></div>
+                </div>
+            </div>
+            <div id="collectionResult" class="stage">
+                <p id="collectionResultLabel" class="label"></p>
+                <div id="collectionResultPanel" class="panel glass"></div>
+                <div class="result-actions">
+                    <button id="collectionResultBack" class="btn glass" type="button">К коллекции</button>
+                    <button id="collectionResultAgain" class="btn glass green" type="button">Открыть ещё раз</button>
+                </div>
+            </div>
+            <!-- Модальное окно авторизации -->
+            <div id="loginModal" class="picker open" style="display: none;">
+                <div class="glass pbox" style="text-align: center; max-width: 400px;">
+                    <h2 class="big" style="align-self: center;">Вход в игру</h2>
+                    <p class="label small" style="margin-bottom: 20px;">Войди, чтобы сохранять свой прогресс и открывать кейсы на любом устройстве!</p>
+                    <!-- Кнопка VK ID -->
+                    <div id="vk-id-container" style="display: none; justify-content: center; margin-bottom: 15px;"></div>
+                    <!-- Кнопка Telegram -->
+                    <div id="tg-login-container" style="display: flex; justify-content: center; margin-bottom: 15px;"></div>
+                    <button
+                        id="guestLoginBtn"
+                        class="btn glass small"
+                        type="button"
+                        style="width: 100%; margin-top: 10px;"
+                    >
+                        Играть как гость (без сохранения)
+                    </button>
+                </div>
+            </div>
+            <div id="syncLoader" style="display:none;position:fixed;inset:0;z-index:9999;align-items:center;justify-content:center;background:rgba(10,12,18,0.72);backdrop-filter:blur(8px);">
+                <div class="glass" style="padding:20px 28px;border-radius:16px;text-align:center;">
+                    <div style="font-weight:600;margin-bottom:6px;">Загружаем прогресс…</div>
+                    <div style="opacity:0.75;font-size:14px;">Синхронизируем профиль и инвентарь</div>
+                </div>
+            </div>
+            <section id="profile" class="screen scroll">
+                <button id="avatar" class="glass round avatar">
+                    <img src="assets/av1.svg" alt>
+                </button>
+                <input
+                    id="name"
+                    class="glass pill input"
+                    maxlength="24"
+                    placeholder="Имя"
+                >
+                <div id="pGroup" class="glass tint pill chip"></div>
+                <button id="logoutBtn" class="btn glass small">Выйти из аккаунта</button>
+                <a
+                    id="tgRemindersBtn"
+                    href="https://t.me/RaspisanieD_bot"
+                    target="_blank"
+                    rel="noopener"
+                    class="btn glass small"
+                    style="display: none;"
+                >
+                    🔔 Напоминания в Telegram
+                </a>
+                <a
+                    id="vkRemindersBtn"
+                    href="https://vk.me/raspisanie_drop"
+                    target="_blank"
+                    rel="noopener"
+                    class="btn glass small"
+                    style="display: none;"
+                >
+                    🔔 Напоминания в ВК
+                </a>
+                <h2>История круток</h2>
+                <div id="history" class="list"></div>
+            </section>
+            <section id="settings" class="screen scroll">
+                <h2 class="big">Настройки</h2>
+                <button id="howToPlayBtn" class="btn glass green how-to-play-btn" type="button">
+                    <span class="btn-star">✦</span>
+                    <span class="btn-main">
+                        Как играть
+                        <small>полное руководство по механикам</small>
+                    </span>
+                </button>
+                <h3>Группа</h3>
+                <p class="label small">
+                    Смена группы начинает новый
+                сундук
+                </p>
+                <div id="groups" class="list"></div>
+            </section>
+            <!-- ЭКРАН РАСПИСАНИЯ -->
+            <section id="schedules" class="screen scroll">
+                <div class="schedule-top">
+                    <h2 class="big">Расписание</h2>
+                    <button id="schedGroupBtn" class="glass pill chipb on" type="button">Группа: —</button>
+                </div>
+                <div id="schedDays" class="sched-days">
+                    <button class="sched-day active" data-day="all">Вся неделя</button>
+                    <button class="sched-day" data-day="0">ПН</button>
+                    <button class="sched-day" data-day="1">ВТ</button>
+                    <button class="sched-day" data-day="2">СР</button>
+                    <button class="sched-day" data-day="3">ЧТ</button>
+                    <button class="sched-day" data-day="4">ПТ</button>
+                    <button class="sched-day" data-day="5">СБ</button>
+                    <div id="schedWeekType" class="sched-week-type glass pill"></div>
+                </div>
+                <div id="schedContent" class="sched-content">
+                    <!-- Сюда будем рендерить расписание --></div>
+            </section>
+        </main>
+        <nav class="bar">
+            <div class="sidebar-brand">
+                <img class="sidebar-logo" src="assets/raspisaniedrop_big_cropped.png" alt="Raspisanie Drop">
+            </div>
+            <div class="bar-in">
+                <button class="glass round ico" data-tab="profile" aria-label="Профиль">
+                    <img src="assets/icons/profile.svg" alt>
+                    <span class="nav-label">Профиль</span>
+                </button>
+                <button class="glass round ico" data-tab="inventory" aria-label="Инвентарь">
+                    <img src="assets/icons/inventory.svg" alt>
+                    <span class="nav-label">Инвентарь</span>
+                </button>
+                <button class="glass pill home active" data-tab="home" aria-label="Главная">
+                    <img class="home-nav-icon" src="assets/icons/home.svg" alt>
+                    <span class="nav-label">Главная</span>
+                </button>
+                <button class="glass round ico" data-tab="upgrader" aria-label="Upgrader">
+                    <img src="assets/icons/upgrader.svg" alt>
+                    <span class="nav-label">Upgrader</span>
+                </button>
+                <button class="glass round ico" data-tab="contracts" aria-label="Контракты">
+                    <img src="assets/icons/contracts.svg" alt>
+                    <span class="nav-label">Контракты</span>
+                </button>
+                <button class="glass round ico" data-tab="telifon" aria-label="Телифон">
+                    <img src="assets/icons/telifon.svg" alt="TELIFON">
+                    <span class="nav-label">Телифон</span>
+                </button>
+                <button class="glass round ico" data-tab="settings" aria-label="Настройки">
+                    <img src="assets/icons/settings.svg" alt>
+                    <span class="nav-label">Настройки</span>
+                </button>
+            </div>
+            <div class="rail-bottom">
+                <div class="rail-avatar">
+                    <img id="railAvatarImg" src="assets/av1.svg" alt>
+                </div>
+                <div class="rail-user">
+                    <b id="railUser">Студент</b>
+                    <small id="railGroup">Группа не выбрана</small>
+                </div>
+            </div>
+        </nav>
+        <button
+            id="infoBtn"
+            class="info-btn"
+            type="button"
+            aria-label="Информация"
+        >?</button>
         <div
-            id="collectionOpening"
-            class="stage case-opening"
+            id="infoModal"
+            class="picker"
             role="dialog"
             aria-modal="true"
         >
-            <div class="case-open-top">
-                <button id="collectionOpenBack" class="back-link" type="button">
-                    ←
-                    <span>Все коллекции</span>
-                </button>
-                <div class="case-open-title">
-                    <p class="eyebrow">TELIFON COLLECTION</p>
-                    <p id="collectionOpenTitle" class="label"></p>
-                    <span class="case-open-subtitle">
-                        Каждое открытие — новый
-        скин для твоей коллекции
-                    </span>
-                    <p id="collectionOpenHint" class="label small"></p>
-                </div>
-            </div>
-            <div class="roulette-shell">
-                <div class="roulette-main">
-                    <div class="roulette-caption">
-                        <span>
-                            ЛЕНТА
-                            СКИНОВ
-                        </span>
-                        <span>ПРИЗ В ЦЕНТРЕ</span>
-                    </div>
-                    <div class="strip glass tint" id="collectionStrip">
-                        <div class="track" id="collectionOpenTrack"></div>
-                        <i class="line"></i>
-                    </div>
-                    <div class="roulette-foot">
-                        <span>✦</span>
-                        Лента
-                        замедлится перед остановкой на выпавшем скине
-                    </div>
-                </div>
-            </div>
-            <div class="spin-actions">
-                <button id="collectionOpenBtn" class="btn glass green spin-cta" type="button">
-                    <span class="btn-star">✦</span>
-                    <span class="btn-main">
-                        Открыть коллекцию
-                        <small></small>
-                    </span>
-                </button>
-                <button id="collectionFastSpinBtn" class="btn glass small" type="button">Быстрая прокрутка: выкл.</button>
-            </div>
-            <div class="drop-section">
-                <div class="drop-section-head">
-                    <div>
-                        <h3>Возможные скины</h3>
-                    </div>
-                    <span id="collectionDropCount" class="drop-count"></span>
-                </div>
-                <div id="collectionOpenDrops" class="drops"></div>
-            </div>
-        </div>
-        <div id="collectionResult" class="stage">
-            <p id="collectionResultLabel" class="label"></p>
-            <div id="collectionResultPanel" class="panel glass"></div>
-            <div class="result-actions">
-                <button id="collectionResultBack" class="btn glass" type="button">К коллекции</button>
-                <button id="collectionResultAgain" class="btn glass green" type="button">Открыть ещё раз</button>
-            </div>
-        </div>
-        <!-- Модальное окно авторизации -->
-        <div id="loginModal" class="picker open" style="display: none;">
-            <div class="glass pbox" style="text-align: center; max-width: 400px;">
-                <h2 class="big" style="align-self: center;">Вход в игру</h2>
-                <p class="label small" style="margin-bottom: 20px;">Войди, чтобы сохранять свой прогресс и открывать кейсы на любом устройстве!</p>
-                <!-- Кнопка VK ID -->
-                <div id="vk-id-container" style="display: none; justify-content: center; margin-bottom: 15px;"></div>
-                <!-- Кнопка Telegram -->
-                <div id="tg-login-container" style="display: flex; justify-content: center; margin-bottom: 15px;"></div>
+            <div class="glass pbox info-modal-box">
                 <button
-                    id="guestLoginBtn"
-                    class="btn glass small"
+                    id="infoModalClose"
+                    class="info-close"
                     type="button"
-                    style="width: 100%; margin-top: 10px;"
-                >
-                    Играть как гость (без сохранения)
-                </button>
+                    aria-label="Закрыть"
+                >✕</button>
+                <h2 id="infoTitle" class="big"></h2>
+                <div id="infoBody" class="info-body"></div>
             </div>
         </div>
-        <div id="syncLoader" style="display:none;position:fixed;inset:0;z-index:9999;align-items:center;justify-content:center;background:rgba(10,12,18,0.72);backdrop-filter:blur(8px);">
-            <div class="glass" style="padding:20px 28px;border-radius:16px;text-align:center;">
-                <div style="font-weight:600;margin-bottom:6px;">Загружаем прогресс…</div>
-                <div style="opacity:0.75;font-size:14px;">Синхронизируем профиль и инвентарь</div>
-            </div>
-        </div>       
-        <section id="profile" class="screen scroll">
-            <button id="avatar" class="glass round avatar">
-                <img src="assets/av1.svg" alt>
-            </button>
-            <input
-                id="name"
-                class="glass pill input"
-                maxlength="24"
-                placeholder="Имя"
-            >
-            <div id="pGroup" class="glass tint pill chip"></div>
-            <button id="logoutBtn" class="btn glass small">Выйти из аккаунта</button>
-            <a
-                id="tgRemindersBtn"
-                href="https://t.me/RaspisanieD_bot"
-                target="_blank"
-                rel="noopener"
-                class="btn glass small"
-                style="display: none;"
-            >
-                🔔 Напоминания в Telegram
-            </a>
-            <a
-                id="vkRemindersBtn"
-                href="https://vk.me/raspisanie_drop"
-                target="_blank"
-                rel="noopener"
-                class="btn glass small"
-                style="display: none;"
-            >
-                🔔 Напоминания в ВК
-            </a>
-            <h2>История круток</h2>
-            <div id="history" class="list"></div>
-        </section>
-        <section id="settings" class="screen scroll">
-            <h2 class="big">Настройки</h2>
-            <button id="howToPlayBtn" class="btn glass green how-to-play-btn" type="button">
-                <span class="btn-star">✦</span>
-                <span class="btn-main">
-                    Как играть
-                    <small>полное руководство по механикам</small>
-                </span>
-            </button>
-            <h3>Группа</h3>
-            <p class="label small">
-                Смена группы начинает новый
-                сундук
-            </p>
-            <div id="groups" class="list"></div>
-        </section>
-        <!-- ЭКРАН РАСПИСАНИЯ -->
-        <section id="schedules" class="screen scroll">
-            <div class="schedule-top">
-                <h2 class="big">Расписание</h2>
-                <button id="schedGroupBtn" class="glass pill chipb on" type="button">Группа: —</button>
-            </div>
-            <div id="schedDays" class="sched-days">
-                <button class="sched-day active" data-day="all">Вся неделя</button>
-                <button class="sched-day" data-day="0">ПН</button>
-                <button class="sched-day" data-day="1">ВТ</button>
-                <button class="sched-day" data-day="2">СР</button>
-                <button class="sched-day" data-day="3">ЧТ</button>
-                <button class="sched-day" data-day="4">ПТ</button>
-                <button class="sched-day" data-day="5">СБ</button>
-                <div id="schedWeekType" class="sched-week-type glass pill"></div>
-            </div>
-            <div id="schedContent" class="sched-content">
-                <!-- Сюда будем рендерить расписание --></div>
-        </section>
-    </main>
-    <nav class="bar">
-        <div class="sidebar-brand">
-            <img class="sidebar-logo" src="assets/raspisaniedrop_big_cropped.png" alt="Raspisanie Drop">
-        </div>
-        <div class="bar-in">
-            <button class="glass round ico" data-tab="profile" aria-label="Профиль">
-                <img src="assets/icons/profile.svg" alt>
-                <span class="nav-label">Профиль</span>
-            </button>
-            <button class="glass round ico" data-tab="inventory" aria-label="Инвентарь">
-                <img src="assets/icons/inventory.svg" alt>
-                <span class="nav-label">Инвентарь</span>
-            </button>
-            <button class="glass pill home active" data-tab="home" aria-label="Главная">
-                <img class="home-nav-icon" src="assets/icons/home.svg" alt>
-                <span class="nav-label">Главная</span>
-            </button>
-            <button class="glass round ico" data-tab="upgrader" aria-label="Upgrader">
-                <img src="assets/icons/upgrader.svg" alt>
-                <span class="nav-label">Upgrader</span>
-            </button>
-            <button class="glass round ico" data-tab="contracts" aria-label="Контракты">
-                <img src="assets/icons/contracts.svg" alt>
-                <span class="nav-label">Контракты</span>
-            </button>
-            <button class="glass round ico" data-tab="telifon" aria-label="Телифон">
-                <img src="assets/icons/telifon.svg" alt="TELIFON">
-                <span class="nav-label">Телифон</span>
-            </button>
-            <button class="glass round ico" data-tab="settings" aria-label="Настройки">
-                <img src="assets/icons/settings.svg" alt>
-                <span class="nav-label">Настройки</span>
-            </button>
-        </div>
-        <div class="rail-bottom">
-            <div class="rail-avatar">
-                <img id="railAvatarImg" src="assets/av1.svg" alt>
-            </div>
-            <div class="rail-user">
-                <b id="railUser">Студент</b>
-                <small id="railGroup">Группа не выбрана</small>
+        <div
+            id="welcomeModal"
+            class="picker"
+            role="dialog"
+            aria-modal="true"
+        >
+            <div class="glass pbox welcome-modal-box">
+                <button
+                    id="welcomeClose"
+                    class="info-close"
+                    type="button"
+                    aria-label="Закрыть"
+                >✕</button>
+                <h2 class="big">Как играть</h2>
+                <div class="info-body">
+                    <p>
+                        Добро пожаловать в
+                        <b>Raspisanie Drop</b>
+                        ! Кратко — что тут делать:
+                    </p>
+                    <ol class="info-steps">
+                        <li>
+                            Тапай на
+                            <b>телифон</b>
+                            (вкладка «Телифон») → получаешь
+                            <b>шышиш</b>
+                            .
+                        </li>
+                        <li>
+                            Открывай
+                            <b>кейсы расписаний</b>
+                            на «Главной» (10 шышиш) → собирай части: верх, середину (при наличии), низ.
+                        </li>
+                        <li>
+                            Собирай
+                            <b>полные расписания</b>
+                            из частей в «Инвентаре».
+                        </li>
+                        <li>
+                            Корми телифон раз в день
+                            <b>полным расписанием</b>
+                            → получаешь
+                            <b>телифокоины</b>
+                            .
+                        </li>
+                        <li>
+                            Копи телифокоины и открывай
+                            <b>коллекционные кейсы</b>
+                            со скинами (Телифон → «Коллекции кейсов»).
+                        </li>
+                        <li>Скины можно использовать, снимать или продавать — они хранятся в «Мои скины».</li>
+                    </ol>
+                    <p class="info-muted">
+                        Бонус:
+                        <b>Upgrader</b>
+                        повышает редкость расписания с шансом,
+                        <b>Контракты</b>
+                        обменивают 10 одинаковых расписаний на более редкое. Кнопка
+                        <b>«?»</b>
+                        в правом нижнем углу объясняет любой экран.
+                    </p>
+                </div>
+                <button id="welcomeOk" class="btn glass green" type="button">Понятно, играем!</button>
             </div>
         </div>
-    </nav>
-    <button
-        id="infoBtn"
-        class="info-btn"
-        type="button"
-        aria-label="Информация"
-    >?</button>
-    <div
-        id="infoModal"
-        class="picker"
-        role="dialog"
-        aria-modal="true"
-    >
-        <div class="glass pbox info-modal-box">
-            <button
-                id="infoModalClose"
-                class="info-close"
-                type="button"
-                aria-label="Закрыть"
-            >✕</button>
-            <h2 id="infoTitle" class="big"></h2>
-            <div id="infoBody" class="info-body"></div>
-        </div>
-    </div>
-    <div
-        id="welcomeModal"
-        class="picker"
-        role="dialog"
-        aria-modal="true"
-    >
-        <div class="glass pbox welcome-modal-box">
-            <button
-                id="welcomeClose"
-                class="info-close"
-                type="button"
-                aria-label="Закрыть"
-            >✕</button>
-            <h2 class="big">Как играть</h2>
-            <div class="info-body">
-                <p>
-                    Добро пожаловать в
-                    <b>Raspisanie Drop</b>
-                    ! Кратко — что тут делать:
-                </p>
-                <ol class="info-steps">
-                    <li>
-                        Тапай на
-                        <b>телифон</b>
-                        (вкладка «Телифон») → получаешь
-                        <b>шышиш</b>
-                        .
-                    </li>
-                    <li>
-                        Открывай
-                        <b>кейсы расписаний</b>
-                        на «Главной» (10 шышиш) → собирай части: верх, середину (при наличии), низ.
-                    </li>
-                    <li>
-                        Собирай
-                        <b>полные расписания</b>
-                        из частей в «Инвентаре».
-                    </li>
-                    <li>
-                        Корми телифон раз в день
-                        <b>полным расписанием</b>
-                        → получаешь
-                        <b>телифокоины</b>
-                        .
-                    </li>
-                    <li>
-                        Копи телифокоины и открывай
-                        <b>коллекционные кейсы</b>
-                        со скинами (Телифон → «Коллекции кейсов»).
-                    </li>
-                    <li>Скины можно использовать, снимать или продавать — они хранятся в «Мои скины».</li>
-                </ol>
-                <p class="info-muted">
-                    Бонус:
-                    <b>Upgrader</b>
-                    повышает редкость расписания с шансом,
-                    <b>Контракты</b>
-                    обменивают 10 одинаковых расписаний на более редкое. Кнопка
-                    <b>«?»</b>
-                    в правом нижнем углу объясняет любой экран.
-                </p>
-            </div>
-            <button id="welcomeOk" class="btn glass green" type="button">Понятно, играем!</button>
-        </div>
-    </div>
-    <footer id="siteFooter" class="site-footer" hidden>
-        <p class="site-footer-disclaimer">
-            Расписания представлены без учета возможных внеплановых изменений.
+        <footer id="siteFooter" class="site-footer" hidden>
+            <p class="site-footer-disclaimer">
+                Расписания представлены без учета возможных внеплановых изменений.
             ВНИМАНИЕ: RASPISANIE DROP — это бесплатная игра и мем. 
             Все совпадения с реальными рулетками случайны, а TELIFON CORP. 
             — плод нашей фантазии. 
             Проект не является азартной игрой в соответствии с ФЗ-244: 
             ставок нет, реальные деньги не используются, вывести предметы невозможно. 
             Берегите себя и свое расписание.
-        </p>
-        <p class="site-footer-contact">
-            Обратная связь и отзывы:
-            <a href="mailto:itsashearly@gmail.com">itsashearly@gmail.com</a>
-        </p>
-    </footer>
-    <div
-        id="adModal"
-        class="picker"
-        role="dialog"
-        aria-modal="true"
-    >
-        <div class="glass pbox ad-modal-box">
-            <button
-                id="adModalClose"
-                class="info-close"
-                type="button"
-                aria-label="Закрыть"
-                disabled
-            >✕</button>
-            <h2 class="big" style="text-align: center; margin-bottom: 4px;">Подпишись на Telegram</h2>
-            <p class="label small" style="text-align: center; margin: 0 0 6px;">
-                За просмотр ты получишь
-                <b style="color:#ff9c4a">+100 шышиш</b>
             </p>
-            <div class="ad-qr-wrap">
-                <img src="assets/adQR.png" alt="QR-код Telegram-канала" class="ad-qr">
+            <p class="site-footer-contact">
+                Обратная связь и отзывы:
+                <a href="mailto:itsashearly@gmail.com">itsashearly@gmail.com</a>
+            </p>
+        </footer>
+        <div
+            id="adModal"
+            class="picker"
+            role="dialog"
+            aria-modal="true"
+        >
+            <div class="glass pbox ad-modal-box">
+                <button
+                    id="adModalClose"
+                    class="info-close"
+                    type="button"
+                    aria-label="Закрыть"
+                    disabled
+                >✕</button>
+                <h2 class="big" style="text-align: center; margin-bottom: 4px;">Подпишись на Telegram</h2>
+                <p class="label small" style="text-align: center; margin: 0 0 6px;">
+                    За просмотр ты получишь
+                    <b style="color:#ff9c4a">+100 шышиш</b>
+                </p>
+                <div class="ad-qr-wrap">
+                    <img src="assets/adQR.png" alt="QR-код Telegram-канала" class="ad-qr">
+                </div>
+                <p class="ad-hint" id="adHint">
+                    Закрыть можно через
+                    <b id="adCountdown">20</b>
+                    сек.
+                </p>
+                <button id="adClaimBtn" class="btn glass green" disabled>Подождите...</button>
+                <a
+                    href="https://t.me/aitebetashstar"
+                    target="_blank"
+                    rel="noopener"
+                    class="ad-link"
+                >Открыть в Telegram</a>
             </div>
-            <p class="ad-hint" id="adHint">
-                Закрыть можно через
-                <b id="adCountdown">20</b>
-                сек.
-            </p>
-            <button id="adClaimBtn" class="btn glass green" disabled>Подождите...</button>
-            <a
-                href="https://t.me/aitebetashstar"
-                target="_blank"
-                rel="noopener"
-                class="ad-link"
-            >Открыть в Telegram</a>
         </div>
-    </div>
-    <!-- VK Bridge -->
-    <script src="https://cdn.jsdelivr.net/npm/@vkontakte/vk-bridge/dist/browser.min.js"></script>
-    <!-- VK ID SDK -->
-    <script src="https://cdn.jsdelivr.net/npm/@vkid/sdk@2.6.1/dist-sdk/umd/index.js"></script>
-    <script src="app.js"></script>
-</body>
+        <!-- VK Bridge -->
+        <script src="https://cdn.jsdelivr.net/npm/@vkontakte/vk-bridge/dist/browser.min.js"></script>
+        <!-- VK ID SDK -->
+        <script src="https://cdn.jsdelivr.net/npm/@vkid/sdk@2.6.1/dist-sdk/umd/index.js"></script>
+        <script src="app.js"></script>
+    </body>
 </html>

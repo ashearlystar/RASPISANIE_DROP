@@ -132,6 +132,7 @@ class ItemSchema(BaseModel):
     x: Optional[bool] = False
 
 class SaveStateSchema(BaseModel):
+    avatar: Optional[str] = None
     coins: int
     tele: Dict[str, Any]
     rounds: Dict[str, Any]
@@ -392,6 +393,7 @@ def get_my_state(user_id: int = Depends(get_current_user_id), db: Session = Depe
     
     return {
         "name": user.name,
+        "avatar": user.avatar,
         "coins": user.coins,
         "tele": user.telifon_state,
         "rounds": user.rounds_state,
@@ -497,6 +499,8 @@ def save_my_state(
 
     if state.group in GROUPS or state.group is None:
         user.group_name = state.group
+    if state.avatar in ALLOWED_AVATARS:
+        user.avatar = state.avatar
     if isinstance(state.history, list):
         user.history_state = state.history[:50]
         flag_modified(user, "history_state")
@@ -1142,6 +1146,15 @@ CASE_PRICE = 10
 LOCK_CHANCE = 0.15
 DEFAULT_N = 5
 DAYS_CODES = ["ПН", "ВТ", "СР", "ЧТ", "ПТ", "СБ"]
+
+ALLOWED_AVATARS = {
+    "assets/av1.svg",
+    "assets/av2.svg",
+    "assets/av3.svg",
+    "assets/av4.svg",
+    "assets/av5.svg",
+    "assets/av6.svg",
+}
 
 GROUPS = [
     "601-31", "601-41", "601-51", "601-61", "602-31", "602-41", "602-51", "602-61",
