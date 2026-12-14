@@ -2084,6 +2084,8 @@ async function initServerSync() {
       rounds = state.rounds;
       collectionDropped = state.collectionDropped;
       st.group = state.group;
+      st.avatar = AVATARS.includes(state.avatar) ? state.avatar : AVATARS[0];
+      store.set("avatar", st.avatar);
       inv = state.inventory;
       lastSavedInvSig = invSignature(inv);
       st.history = state.history || [];
@@ -2687,6 +2689,7 @@ $("#logoutBtn").onclick = () => {
   localStorage.removeItem("auth_token");
   localStorage.removeItem("is_guest");
   localStorage.removeItem("auth_method")
+  localStorage.removeItem("avatar");
   authToken = null;
   location.reload();
 };
