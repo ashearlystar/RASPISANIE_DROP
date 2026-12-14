@@ -801,42 +801,55 @@ async def telegram_webhook(
         tg_id = str(callback["from"]["id"])
 
         user = db.query(models.User).filter(models.User.telegram_id == tg_id).first()
-        if user:
-            state = dict(user.telifon_state) if user.telifon_state else {}
-
-            if data == "sub":
-                state["tg_notifications"] = True
-                msg = "✅ Вы успешно подписались на уведомления в Telegram!"
-                button = {"text": "🔕 Отписаться от уведомлений", "callback_data": "unsub"}
-            elif data == "unsub":
-                state["tg_notifications"] = False
-                msg = "🔕 Вы отписались от уведомлений в Telegram."
-                button = {"text": "🔔 Подписаться на уведомления", "callback_data": "sub"}
-            else:
-                msg = "Неизвестная команда"
-                button = {"text": "🔔 Подписаться на уведомления", "callback_data": "sub"}
-
-            user.telifon_state = state
-            flag_modified(user, "telifon_state")
-            db.commit()
-
-            # Всплывающее уведомление (alert)
+        if not user:
+            no_acc_msg = "⚠️ Аккаунт не найден. Сначала зарегистрируйся или войди в игру через Telegram, а затем вернись сюда для настройки уведомлений."
             try:
                 httpx.post(f"https://api.telegram.org/bot{bot_token}/answerCallbackQuery", json={
                     "callback_query_id": callback["id"],
-                    "text": msg,
+                    "text": "Сначала нужно зарегистрироваться в игре!",
                     "show_alert": True
                 })
             except Exception as e:
                 print(f"TG answer error: {e}")
 
-            # Новое сообщение с обновлённой кнопкой
-            keyboard = {"inline_keyboard": [[button]]}
-            background_tasks.add_task(
-                send_tg_async, chat_id,
-                msg,
-                keyboard
-            )
+            background_tasks.add_task(send_tg_async, chat_id, no_acc_msg)
+            return {"ok": True}
+
+        state = dict(user.telifon_state) if user.telifon_state else {}
+
+        if data == "sub":
+            state["tg_notifications"] = True
+            msg = "✅ Вы успешно подписались на уведомления в Telegram!"
+            button = {"text": "🔕 Отписаться от уведомлений", "callback_data": "unsub"}
+        elif data == "unsub":
+            state["tg_notifications"] = False
+            msg = "🔕 Вы отписались от уведомлений в Telegram."
+            button = {"text": "🔔 Подписаться на уведомления", "callback_data": "sub"}
+        else:
+            msg = "Неизвестная команда"
+            button = {"text": "🔔 Подписаться на уведомления", "callback_data": "sub"}
+
+        user.telifon_state = state
+        flag_modified(user, "telifon_state")
+        db.commit()
+
+        # Всплывающее уведомление (alert)
+        try:
+            httpx.post(f"https://api.telegram.org/bot{bot_token}/answerCallbackQuery", json={
+                "callback_query_id": callback["id"],
+                "text": msg,
+                "show_alert": True
+            })
+        except Exception as e:
+            print(f"TG answer error: {e}")
+
+        # Новое сообщение с обновлённой кнопкой
+        keyboard = {"inline_keyboard": [[button]]}
+        background_tasks.add_task(
+            send_tg_async, chat_id,
+            msg,
+            keyboard
+        )
 
     return {"ok": True}
 
@@ -993,20 +1006,31 @@ async def vk_webhook(
             pass
 
     user = db.query(models.User).filter(models.User.vk_id == str(user_id)).first()
-    if not user:
-        return _vk_ok()
-
-    state = dict(user.telifon_state) if user.telifon_state else {}
+    state = dict(user.telifon_state) if user and user.telifon_state else {}
     is_subscribed = bool(state.get("vk_notifications", False))
     text_lower = text.lower()
 
     try:
         if vk_command == "start" or text_lower.startswith("/start") or text_lower == "начать":
+            hello_text = (
+                "Привет! Здесь ты можешь управлять уведомлениями."
+                if user
+                else "Привет! Чтобы управлять уведомлениями, сначала зарегистрируйся или войди в игру через VK."
+            )
             asyncio.create_task(
                 send_vk_async(
                     user_id,
-                    "Привет! Здесь ты можешь управлять уведомлениями.",
+                    hello_text,
                     make_vk_keyboard(is_subscribed),
+                )
+            )
+
+        elif cmd in ("vk_sub", "vk_unsub") and not user:
+            asyncio.create_task(
+                send_vk_async(
+                    user_id,
+                    "⚠️ Аккаунт не найден. Сначала зарегистрируйся или войди в игру через VK, а затем настрой уведомления.",
+                    make_vk_keyboard(False),
                 )
             )
 
