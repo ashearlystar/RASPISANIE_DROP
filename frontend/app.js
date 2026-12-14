@@ -1508,18 +1508,19 @@ async function colFinish() {
   colFinishInFlight = true;
   colSpinning = false;
 
-  const id = colSpinId;
+  const finishId = colSpinId;
   const c = colCurrentCase;
   const btn = $("#collectionOpenBtn");
   if (!c) {
+    colRequestInFlight = false;
     colFinishInFlight = false;
     return;
   }
 
   try {
     const data =
+      colResultsById.get(finishId) ||
       pendingColResult ||
-      colResultsById.get(id) ||
       (colRequestPromise ? await colRequestPromise : null);
 
     if (!data) {
@@ -1593,9 +1594,10 @@ async function colFinish() {
     btn.innerHTML = `<span class="btn-star">✦</span><span class="btn-main">Открыть коллекцию<small>за ${c.price} телифокоинов</small></span>`;
     btn.disabled = tele.coins < c.price;
   } finally {
-    colResultsById.delete(id);
+    colResultsById.delete(finishId);
     pendingColResult = null;
     colRequestPromise = null;
+    colRequestInFlight = false;
     colFinishInFlight = false;
   }
 }
@@ -2112,16 +2114,18 @@ $("#collectionFastSpinBtn").onclick = () => {
 };
 
 const colResultsById = new Map();
+let colRequestInFlight = false;
 
 $("#collectionOpenBtn").onclick = () => {
   const stage = $("#collectionOpening");
   const c = COLLECTION_CASES.find(x => x.id === stage.dataset.case);
-  if (!c || colSpinning) return;
+  if (!c || colSpinning || colRequestInFlight) return;
   if (tele.coins < c.price) {
     setMsg("#collectionOpenHint", "warning", "Покорми телифон полным расписанием, чтобы получить телифокоины", "!");
     return;
   }
 
+  colRequestInFlight = true;
   colCurrentCase = c;
   pendingColResult = null;
   colRequestPromise = null;
@@ -2166,6 +2170,8 @@ $("#collectionOpenBtn").onclick = () => {
       colResultsById.set(id, errPayload);
       if (id === colSpinId) pendingColResult = errPayload;
       return errPayload;
+    } finally {
+      colRequestInFlight = false;
     }
   })();
 
@@ -2208,7 +2214,9 @@ $("#collectionResultAgain").onclick = () => {
   $("#collectionResult").classList.remove("active");
   showCollectionOpening(c.id);
   requestAnimationFrame(() => {
-    if (tele.coins >= c.price) $("#collectionOpenBtn").click();
+    if (!colSpinning && !colRequestInFlight && tele.coins >= c.price) {
+      $("#collectionOpenBtn").click();
+    }
   });
 };
 
