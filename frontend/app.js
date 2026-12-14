@@ -867,14 +867,22 @@ async function finish() {
       rounds = data.rounds;
       store.set("rounds", rounds);
       cur = R(curIdx, activeDept);
-      renderDrops();
     }
     if (Array.isArray(data.history)) {
       st.history = data.history;
       store.set("hist2", st.history);
     }
 
-    await refreshServerInventoryAndState();
+    // Мгновенно добавляем выпавший предмет в локальный инвентарь без ожидания GET /state
+    inv.push({
+      g: it.g,
+      d: it.d,
+      r: it.r,
+      p: it.p,
+      x: Boolean(it.x)
+    });
+    lastSavedInvSig = invSignature(inv);
+    store.set("inv", inv);
 
     const lb = $("#resultLabel");
     lb.textContent = `${it.g} • ${RN[it.r]} • ${PARTS_L[it.p]} • ${DAYS[it.d][0]}${it.x ? " • зашифровано" : ""}`;
@@ -885,6 +893,11 @@ async function finish() {
     $("#panel").innerHTML = lessonsHTML(it.g, it.d, it.p, !!it.x) + noteHTML;
     navigator.vibrate?.([20, 40, 20]);
     showStage("result");
+
+    // Фоновая досинхронизация при необходимости
+    refreshServerInventoryAndState().catch(err => {
+      console.warn("Фоновая синхронизация после крутки:", err);
+    });
   } catch (err) {
     console.error("Ошибка завершения крутки кейса:", err);
     setMsg("#spinNote", "warning", "Ошибка при получении результата кейса", "!", 3000);
@@ -909,6 +922,33 @@ function totalInvPrice(list = inv) {
   return (list || []).reduce((sum, item) => sum + price(item), 0);
 }
 
+async function runInventoryServerAction(body) {
+  setSyncLoading(true);
+  try {
+    const res = await apiFetch("/actions/inventory", {
+      method: "POST",
+      body: JSON.stringify(body)
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      return { ok: false, error: data.detail || "Не удалось выполнить действие", data };
+    }
+    if (typeof data.coins === "number") {
+      coins = data.coins;
+      syncCoinsUI();
+    }
+    await refreshServerInventoryAndState();
+    renderInv();
+    renderCases();
+    return { ok: true, data };
+  } catch (err) {
+    console.error("Ошибка действия с инвентарём:", err);
+    return { ok: false, error: "Ошибка сети при обращении к серверу", data: null };
+  } finally {
+    setSyncLoading(false);
+  }
+}
+
 async function sellAllInventory() {
   if (!inv.length) return;
   const count = inv.length;
@@ -920,24 +960,9 @@ async function sellAllInventory() {
   );
   if (!ok) return;
 
-  try {
-    const res = await apiFetch("/actions/inventory", {
-      method: "POST",
-      body: JSON.stringify({ action: "sell_all" })
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      return alert(data.detail || "Не удалось продать инвентарь");
-    }
-    if (typeof data.coins === "number") {
-      coins = data.coins;
-      syncCoinsUI();
-    }
-    await refreshServerInventoryAndState();
-    renderInv();
-    renderCases();
-  } catch (err) {
-    console.error("Ошибка продажи всего инвентаря:", err);
+  const result = await runInventoryServerAction({ action: "sell_all" });
+  if (!result.ok) {
+    alert(result.error);
   }
 }
 
@@ -981,13 +1006,20 @@ function renderInv() {
 
 $("#sorts").onclick = e => { const s = e.target.dataset.s; if (!s) return; s === "rev" ? rev = !rev : sortBy = s; renderInv(); };
 $("#invGrid").onclick = e => { const b = e.target.closest("[data-i]"); if (b) itemMenu(view[+b.dataset.i].it); };
-function viewItem(it) {
-  $("#result").classList.add("inventory-view"); showTab("home");
-  const lb = $("#resultLabel"); lb.textContent = `${it.g} • ${RN[it.r]} • ${it.p === 3 ? DAYS[it.d][1] : PARTS_L[it.p] + " • " + DAYS[it.d][0]}`; lb.style.color = COL[it.r];
-  say("#resultNote", ""); $("#panel").innerHTML = lessonsHTML(it.g, it.d, it.p); showStage("result");
+function viewItem(it, locked = false) {
+  $("#result").classList.add("inventory-view");
+  showTab("home");
+  const lb = $("#resultLabel");
+  lb.textContent = `${it.g} • ${RN[it.r]} • ${it.p === 3 ? DAYS[it.d][1] : PARTS_L[it.p] + " • " + DAYS[it.d][0]}`;
+  lb.style.color = COL[it.r];
+  say("#resultNote", "");
+  $("#panel").innerHTML = lessonsHTML(it.g, it.d, it.p, locked);
+  showStage("result");
 }
 async function itemMenu(it) {
-  const opts = [], have = p => inv.some(x => same(x, { ...it, p })), need = needParts(it.g, it.d);
+  const opts = [];
+  const have = p => inv.some(x => same(x, { ...it, p }));
+  const need = needParts(it.g, it.d);
   const stackCount = inv.filter(x => same(x, it)).length;
   const unitPrice = price(it);
   const stackTotal = unitPrice * stackCount;
@@ -1002,7 +1034,7 @@ async function itemMenu(it) {
 
   const a = await choose(label(it) + (it.x ? " · зашифровано" : ""), opts);
   if (!a) return;
-  if (a === "view") return viewItem(it);
+  if (a === "view") return viewItem(it, !!it.x);
 
   if (a === "unlock" && coins < UNLOCK_COST) {
     return choose(`Не хватает шышиш: нужно ${UNLOCK_COST}, у тебя ${coins}`, []);
@@ -1016,54 +1048,17 @@ async function itemMenu(it) {
   }
 
   const actionMap = { unlock: "unlock", asm: "assemble", sell: "sell", sell_stack: "sell_stack" };
-  try {
-    const res = await apiFetch("/actions/inventory", {
-      method: "POST",
-      body: JSON.stringify({
-        action: actionMap[a],
-        item: { g: it.g, d: it.d, r: it.r, p: it.p, x: !!it.x }
-      })
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      return choose(data.detail || "Не удалось выполнить действие", []);
-    }
-    if (typeof data.coins === "number") {
-      coins = data.coins;
-      syncCoinsUI();
-    }
+  const result = await runInventoryServerAction({
+    action: actionMap[a],
+    item: { g: it.g, d: it.d, r: it.r, p: it.p, x: !!it.x }
+  });
 
-    if (a === "unlock") {
-      const idx = inv.findIndex(x => same(x, it));
-      if (idx >= 0) {
-        inv.splice(idx, 1);
-        inv.push({ g: it.g, d: it.d, r: it.r, p: it.p, x: false });
-      }
-      store.set("inv", inv);
-      lastSavedInvSig = invSignature(inv);
-      renderInv();
-      renderCases();
-      return viewItem(data.item || { g: it.g, d: it.d, r: it.r, p: it.p, x: false });
-    }
+  if (!result.ok) {
+    return choose(result.error, []);
+  }
 
-    if (a === "asm") {
-      const needed = needParts(it.g, it.d);
-      for (const pCode of needed) {
-        take({ g: it.g, d: it.d, r: it.r, p: pCode, x: false }, 1);
-      }
-      inv.push({ g: it.g, d: it.d, r: it.r, p: 3, x: false });
-      store.set("inv", inv);
-      lastSavedInvSig = invSignature(inv);
-      renderInv();
-      renderCases();
-      return;
-    }
-
-    await refreshServerInventoryAndState();
-    renderInv();
-    renderCases();
-  } catch (err) {
-    console.error("Ошибка действия с предметом:", err);
+  if (a === "unlock") {
+    return viewItem(result.data.item || { g: it.g, d: it.d, r: it.r, p: it.p, x: false }, false);
   }
 }
 /* ================= UPGRADER ================= */
