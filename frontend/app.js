@@ -922,8 +922,36 @@ function totalInvPrice(list = inv) {
   return (list || []).reduce((sum, item) => sum + price(item), 0);
 }
 
+const defaultSyncLoaderText = (() => {
+  const el = document.getElementById("syncLoader");
+  if (!el) return "";
+  const labelEl = el.querySelector("[data-sync-text], .sync-text, p, span");
+  return labelEl ? labelEl.textContent : el.textContent;
+})();
+
+function setSyncLoading(show, text = "") {
+  const el = document.getElementById("syncLoader");
+  if (!el) return;
+  el.style.display = show ? "flex" : "none";
+
+  const labelEl = el.querySelector("[data-sync-text], .sync-text, p, span");
+  const nextText = show ? (text || defaultSyncLoaderText) : defaultSyncLoaderText;
+  if (labelEl && typeof nextText === "string") {
+    labelEl.textContent = nextText;
+  }
+}
+
+const INVENTORY_ACTION_LOADING_TEXT = {
+  assemble: "Собираем расписание...",
+  unlock: "Расшифровываем расписание...",
+  sell: "Продаём расписание...",
+  sell_stack: "Продаём стопку расписаний...",
+  sell_all: "Продаём все расписания..."
+};
+
 async function runInventoryServerAction(body) {
-  setSyncLoading(true);
+  const loadingText = INVENTORY_ACTION_LOADING_TEXT[body?.action] || "Обновляем инвентарь...";
+  setSyncLoading(true, loadingText);
   try {
     const res = await apiFetch("/actions/inventory", {
       method: "POST",
