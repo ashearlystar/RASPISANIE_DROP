@@ -922,36 +922,70 @@ function totalInvPrice(list = inv) {
   return (list || []).reduce((sum, item) => sum + price(item), 0);
 }
 
-const defaultSyncLoaderText = (() => {
-  const el = document.getElementById("syncLoader");
-  if (!el) return "";
-  const labelEl = el.querySelector("[data-sync-text], .sync-text, p, span");
-  return labelEl ? labelEl.textContent : el.textContent;
+const DEFAULT_SYNC_LOADER = (() => {
+  const titleEl = document.getElementById("syncLoaderTitle");
+  const subEl = document.getElementById("syncLoaderSub");
+  return {
+    title: titleEl ? titleEl.textContent : "Загружаем прогресс…",
+    subtitle: subEl ? subEl.textContent : "Синхронизируем профиль и инвентарь"
+  };
 })();
 
-function setSyncLoading(show, text = "") {
+function setSyncLoading(show, message = null) {
   const el = document.getElementById("syncLoader");
   if (!el) return;
   el.style.display = show ? "flex" : "none";
 
-  const labelEl = el.querySelector("[data-sync-text], .sync-text, p, span");
-  const nextText = show ? (text || defaultSyncLoaderText) : defaultSyncLoaderText;
-  if (labelEl && typeof nextText === "string") {
-    labelEl.textContent = nextText;
+  const titleEl = document.getElementById("syncLoaderTitle");
+  const subEl = document.getElementById("syncLoaderSub");
+
+  if (!show) {
+    if (titleEl) titleEl.textContent = DEFAULT_SYNC_LOADER.title;
+    if (subEl) subEl.textContent = DEFAULT_SYNC_LOADER.subtitle;
+    return;
+  }
+
+  if (typeof message === "string") {
+    if (titleEl) titleEl.textContent = message;
+    if (subEl) subEl.textContent = DEFAULT_SYNC_LOADER.subtitle;
+    return;
+  }
+
+  if (message && typeof message === "object") {
+    if (titleEl) titleEl.textContent = message.title || DEFAULT_SYNC_LOADER.title;
+    if (subEl) subEl.textContent = message.subtitle || DEFAULT_SYNC_LOADER.subtitle;
   }
 }
 
-const INVENTORY_ACTION_LOADING_TEXT = {
-  assemble: "Собираем расписание...",
-  unlock: "Расшифровываем расписание...",
-  sell: "Продаём расписание...",
-  sell_stack: "Продаём стопку расписаний...",
-  sell_all: "Продаём все расписания..."
+const INVENTORY_ACTION_LOADERS = {
+  assemble: {
+    title: "Собираем расписание…",
+    subtitle: "Объединяем части и обновляем инвентарь"
+  },
+  unlock: {
+    title: "Расшифровываем расписание…",
+    subtitle: "Открываем текст и обновляем инвентарь"
+  },
+  sell: {
+    title: "Продаём расписание…",
+    subtitle: "Начисляем шышиш и обновляем инвентарь"
+  },
+  sell_stack: {
+    title: "Продаём стопку расписаний…",
+    subtitle: "Начисляем шышиш и обновляем инвентарь"
+  },
+  sell_all: {
+    title: "Продаём все расписания…",
+    subtitle: "Начисляем шышиш и очищаем инвентарь"
+  }
 };
 
 async function runInventoryServerAction(body) {
-  const loadingText = INVENTORY_ACTION_LOADING_TEXT[body?.action] || "Обновляем инвентарь...";
-  setSyncLoading(true, loadingText);
+  const loaderMsg = INVENTORY_ACTION_LOADERS[body?.action] || {
+    title: "Обновляем инвентарь…",
+    subtitle: "Синхронизируем данные с сервером"
+  };
+  setSyncLoading(true, loaderMsg);
   try {
     const res = await apiFetch("/actions/inventory", {
       method: "POST",
