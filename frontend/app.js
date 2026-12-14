@@ -922,9 +922,22 @@ function totalInvPrice(list = inv) {
   return (list || []).reduce((sum, item) => sum + price(item), 0);
 }
 
+function getSyncLoaderNodes() {
+  const el = document.getElementById("syncLoader");
+  if (!el) return { el: null, titleEl: null, subEl: null };
+  const titleEl =
+    document.getElementById("syncLoaderTitle") ||
+    el.querySelectorAll(".glass > div, div")[1] ||
+    null;
+  const subEl =
+    document.getElementById("syncLoaderSub") ||
+    el.querySelectorAll(".glass > div, div")[2] ||
+    null;
+  return { el, titleEl, subEl };
+}
+
 const DEFAULT_SYNC_LOADER = (() => {
-  const titleEl = document.getElementById("syncLoaderTitle");
-  const subEl = document.getElementById("syncLoaderSub");
+  const { titleEl, subEl } = getSyncLoaderNodes();
   return {
     title: titleEl ? titleEl.textContent : "Загружаем прогресс…",
     subtitle: subEl ? subEl.textContent : "Синхронизируем профиль и инвентарь"
@@ -932,12 +945,9 @@ const DEFAULT_SYNC_LOADER = (() => {
 })();
 
 function setSyncLoading(show, message = null) {
-  const el = document.getElementById("syncLoader");
+  const { el, titleEl, subEl } = getSyncLoaderNodes();
   if (!el) return;
   el.style.display = show ? "flex" : "none";
-
-  const titleEl = document.getElementById("syncLoaderTitle");
-  const subEl = document.getElementById("syncLoaderSub");
 
   if (!show) {
     if (titleEl) titleEl.textContent = DEFAULT_SYNC_LOADER.title;
@@ -2097,11 +2107,6 @@ function syncCoinsUI() {
   store.set("coins", coins);
   const el = $("#coins");
   if (el) el.textContent = coins;
-}
-
-function setSyncLoading(show) {
-  const el = document.getElementById("syncLoader");
-  if (el) el.style.display = show ? "flex" : "none";
 }
 
 const urlParams = new URLSearchParams(location.search);
