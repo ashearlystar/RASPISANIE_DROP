@@ -1032,6 +1032,7 @@ async function itemMenu(it) {
       coins = data.coins;
       syncCoinsUI();
     }
+
     if (a === "unlock") {
       const idx = inv.findIndex(x => same(x, it));
       if (idx >= 0) {
@@ -1044,6 +1045,20 @@ async function itemMenu(it) {
       renderCases();
       return viewItem(data.item || { g: it.g, d: it.d, r: it.r, p: it.p, x: false });
     }
+
+    if (a === "asm") {
+      const needed = needParts(it.g, it.d);
+      for (const pCode of needed) {
+        take({ g: it.g, d: it.d, r: it.r, p: pCode, x: false }, 1);
+      }
+      inv.push({ g: it.g, d: it.d, r: it.r, p: 3, x: false });
+      store.set("inv", inv);
+      lastSavedInvSig = invSignature(inv);
+      renderInv();
+      renderCases();
+      return;
+    }
+
     await refreshServerInventoryAndState();
     renderInv();
     renderCases();
@@ -2052,7 +2067,11 @@ if (st.group) activeDept = deptForGroup(st.group).id;
 renderCases();
 showTab("home");
 
-loadSchedules().then(() => { renderCases(); if (currentMode === "schedule") renderScheduleScreen(); }).catch(err => console.warn("Не удалось загрузить часть расписаний", err));
+loadSchedules().then(() => {
+  renderCases();
+  if ($("#inventory")?.classList.contains("active")) renderInv();
+  if (currentMode === "schedule") renderScheduleScreen();
+}).catch(err => console.warn("Не удалось загрузить часть расписаний", err));
 
 switchMode(currentMode);
 
