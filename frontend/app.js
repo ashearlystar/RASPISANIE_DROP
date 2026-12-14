@@ -141,8 +141,8 @@ const COLLECTION_CASES = [
   },
   {
     id: "devs", name: "DEVS COLLECTION", price: 3, image: "assets/DEVS/telifon_sanya.png", rewards: [
-      { id: "dev-2", name: "Арслан", img: "assets/DEVS/telifon_arslan.png", chance: 54, description: "Буткаты и казаки, вот в чем кайф. Привет! Я создал этот чат для нашего проекта. Здесь мы сможем обсудить важные вещи!" },
-      { id: "dev-1", name: "Влад", img: "assets/DEVS/telifon_vova.png", chance: 54, description: "Самый умный человек в очках. Привет, друн! Разденься." },
+      { id: "dev-2", name: "Арслан", img: "assets/DEVS/telifon_arslan.png", chance: 49, description: "Буткаты и казаки, вот в чем кайф. Привет! Я создал этот чат для нашего проекта. Здесь мы сможем обсудить важные вещи!" },
+      { id: "dev-1", name: "Влад", img: "assets/DEVS/telifon_vova.png", chance: 50, description: "Самый умный человек в очках. Привет, друн! Разденься." },
       { id: "dev-3", name: "Саня", img: "assets/DEVS/telifon_sanya.png", chance: 1, description: "Enjoyer по призванию. Всегда в поисках новых способов провести время с кайфом. В ожидании дембеля. Держись, друн." }
     ]
   }
@@ -2431,7 +2431,7 @@ const INFO_CONTENT = {
       <ul>
         <li><b>Тапай по телифону</b> → +1 шышиш (с небольшим кулдауном).</li>
         <li>Раз в день корми его <b>полным расписанием</b> → получаешь телифокоины в зависимости от редкости: <b>Common (+1)</b>, <b>Rare (+2)</b>, <b>Mythic (+6)</b>, <b>Legendary (+10)</b>.</li>
-        <li>Если не покормить день — телифон умрёт, телифокоины сгорят. Воскресить за <b>200 шышиш</b>.</li>
+        <li>Если не покормить день — телифон умрёт, телифокоины сгорят. Воскресить за <b>2000 шышиш</b>.</li>
       </ul>
       <h3>Коллекции кейсов</h3>
       <ul>

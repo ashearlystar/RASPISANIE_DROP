@@ -411,13 +411,37 @@ SERVER_TELE_KEYS = (
     "last_tap_ts",
 )
 
+def _is_valid_round_obj(obj: Any, expected_dept: str, expected_day: int) -> bool:
+    if not isinstance(obj, dict):
+        return False
+    allowed_groups = set(DEPARTMENTS[expected_dept]["groups"])
+    lst = obj.get("list")
+    rar = obj.get("rar")
+    dropped = obj.get("dropped")
+    if not isinstance(lst, list) or not lst or not all(isinstance(g, str) and g in allowed_groups for g in lst):
+        return False
+    if not isinstance(rar, dict) or not all(
+        isinstance(k, str) and k in allowed_groups and v in RARITY_INDEX for k, v in rar.items()
+    ):
+        return False
+    if dropped is not None and (
+        not isinstance(dropped, list) or not all(isinstance(g, str) and g in allowed_groups for g in dropped)
+    ):
+        return False
+    if obj.get("deptId") not in (None, expected_dept):
+        return False
+    if obj.get("day") not in (None, expected_day):
+        return False
+    return True
+
+
 @app.put("/api/users/me/save")
 def save_my_state(
     state: SaveStateSchema,
     user_id: int = Depends(get_current_user_id),
     db: Session = Depends(get_db),
 ):
-    user = db.query(models.User).filter(models.User.id == user_id).first()
+    user = db.query(models.User).filter(models.User.id == user_id).with_for_update().first()
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
 
@@ -425,47 +449,50 @@ def save_my_state(
     merged_tele = dict(state.tele or {})
     merged_tele.pop("last_fed", None)
 
-    # Возвращаем серверные поля из БД, чтобы клиент не мог откатить/подменить их через /save
     for key in SERVER_TELE_KEYS:
         if key in prev_tele:
             merged_tele[key] = prev_tele[key]
 
-    # Флаги уведомлений сохраняем, если не пришли явно в запросе
     for flag in ("tg_notifications", "vk_notifications"):
         if flag not in merged_tele and flag in prev_tele:
             merged_tele[flag] = prev_tele[flag]
 
-    # user.coins намеренно НЕ изменяем из state.coins — только через /api/actions/*
     user.telifon_state = merged_tele
     flag_modified(user, "telifon_state")
 
     server_rounds = copy.deepcopy(user.rounds_state or {})
     client_rounds = state.rounds or {}
-    for r_key in client_rounds.keys():
-        if r_key not in server_rounds and ":" in r_key:
-            dept_part, day_part = r_key.split(":", 1)
+    if isinstance(client_rounds, dict):
+        for r_key, r_val in client_rounds.items():
+            if r_key in server_rounds or not isinstance(r_key, str) or ":" not in r_key:
+                continue
+            parts = r_key.split(":")
+            if len(parts) != 2:
+                continue
+            dept_part, day_part = parts
+            if dept_part not in DEPARTMENTS:
+                continue
             try:
                 day_idx = int(day_part)
-            except ValueError:
+            except (TypeError, ValueError):
                 continue
-            if dept_part in DEPARTMENTS and 0 <= day_idx <= 5:
+            if not (0 <= day_idx <= 5):
+                continue
+            if _is_valid_round_obj(r_val, dept_part, day_idx):
+                server_rounds[r_key] = {
+                    "list": list(r_val["list"]),
+                    "rar": dict(r_val["rar"]),
+                    "dropped": list(r_val.get("dropped") or []),
+                    "deptId": dept_part,
+                    "day": day_idx,
+                }
+            else:
                 server_rounds[r_key] = _new_round(day_idx, dept_part, user.group_name)
     user.rounds_state = server_rounds
     flag_modified(user, "rounds_state")
 
-    server_dropped = copy.deepcopy(user.collection_dropped or {})
-    client_dropped = state.collectionDropped or {}
-    if isinstance(client_dropped, dict):
-        for c_key, c_val in client_dropped.items():
-            if c_key not in server_dropped and c_key in COLLECTION_CASES and isinstance(c_val, list):
-                valid_ids = {r["id"] for r in COLLECTION_CASES[c_key]["rewards"]}
-                filtered = []
-                for skin_id in c_val:
-                    if isinstance(skin_id, str) and skin_id in valid_ids and skin_id not in filtered:
-                        filtered.append(skin_id)
-                if filtered:
-                    server_dropped[c_key] = filtered
-    user.collection_dropped = server_dropped
+    # collectionDropped из PUT /api/users/me/save не принимаем — меняется только в /api/actions/open-collection
+    user.collection_dropped = copy.deepcopy(user.collection_dropped or {})
     flag_modified(user, "collection_dropped")
 
     if state.group in GROUPS or state.group is None:
@@ -726,9 +753,20 @@ def send_tg_async(chat_id, text, keyboard=None):
     except Exception as e:
         print(f"TG send error: {e}")
 
+TELEGRAM_WEBHOOK_SECRET = os.getenv("TELEGRAM_WEBHOOK_SECRET", "")
+
 
 @app.post("/api/webhook/telegram")
-async def telegram_webhook(request: Request, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
+async def telegram_webhook(
+    request: Request,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+):
+    if TELEGRAM_WEBHOOK_SECRET:
+        received_secret = request.headers.get("X-Telegram-Bot-Api-Secret-Token", "")
+        if not hmac.compare_digest(received_secret, TELEGRAM_WEBHOOK_SECRET):
+            raise HTTPException(status_code=403, detail="Forbidden")
+
     body = await request.json()
     bot_token = os.getenv("TELEGRAM_BOT_TOKEN")
     if not bot_token:
@@ -1029,7 +1067,7 @@ def ping():
 
 @app.post("/api/actions/ad-claim")
 def claim_ad_reward(user_id: int = Depends(get_current_user_id), db: Session = Depends(get_db)):
-    user = db.query(models.User).filter(models.User.id == user_id).first()
+    user = db.query(models.User).filter(models.User.id == user_id).with_for_update().first()
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
 
@@ -1054,7 +1092,7 @@ def claim_ad_reward(user_id: int = Depends(get_current_user_id), db: Session = D
 
 @app.post("/api/actions/tap")
 def tap_telifon(user_id: int = Depends(get_current_user_id), db: Session = Depends(get_db)):
-    user = db.query(models.User).filter(models.User.id == user_id).first()
+    user = db.query(models.User).filter(models.User.id == user_id).with_for_update().first()
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
 
@@ -1209,7 +1247,7 @@ def open_case_action(
         raise HTTPException(status_code=400, detail="Некорректный день недели")
     dept_id = payload.dept_id if payload.dept_id in DEPARTMENTS else "pi-uts"
 
-    user = db.query(models.User).filter(models.User.id == user_id).first()
+    user = db.query(models.User).filter(models.User.id == user_id).with_for_update().first()
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
 
@@ -1484,7 +1522,7 @@ def feed_telifon_action(
     user_id: int = Depends(get_current_user_id),
     db: Session = Depends(get_db),
 ):
-    user = db.query(models.User).filter(models.User.id == user_id).first()
+    user = db.query(models.User).filter(models.User.id == user_id).with_for_update().first()
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
 
@@ -1535,7 +1573,7 @@ def revive_telifon_action(
     user_id: int = Depends(get_current_user_id),
     db: Session = Depends(get_db),
 ):
-    user = db.query(models.User).filter(models.User.id == user_id).first()
+    user = db.query(models.User).filter(models.User.id == user_id).with_for_update().first()
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
 
@@ -1571,7 +1609,7 @@ def open_collection_action(
     if not case_obj:
         raise HTTPException(status_code=404, detail="Коллекция не найдена")
 
-    user = db.query(models.User).filter(models.User.id == user_id).first()
+    user = db.query(models.User).filter(models.User.id == user_id).with_for_update().first()
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
 
@@ -1630,7 +1668,7 @@ def skin_action_endpoint(
     if payload.action not in ("use", "unequip", "sell"):
         raise HTTPException(status_code=400, detail="Некорректное действие")
 
-    user = db.query(models.User).filter(models.User.id == user_id).first()
+    user = db.query(models.User).filter(models.User.id == user_id).with_for_update().first()
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
 
@@ -1716,7 +1754,7 @@ def inventory_action(
     user_id: int = Depends(get_current_user_id),
     db: Session = Depends(get_db),
 ):
-    user = db.query(models.User).filter(models.User.id == user_id).first()
+    user = db.query(models.User).filter(models.User.id == user_id).with_for_update().first()
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
 
@@ -1835,7 +1873,7 @@ def upgrade_action(
     if payload.dst_group not in GROUPS or not (0 <= src.d <= 5):
         raise HTTPException(status_code=400, detail="Некорректная цель апгрейда")
 
-    user = db.query(models.User).filter(models.User.id == user_id).first()
+    user = db.query(models.User).filter(models.User.id == user_id).with_for_update().first()
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
 
@@ -1898,7 +1936,7 @@ def contract_action(
     if it.p != 3 or bool(it.x) or it.r not in NEXT_RARITY:
         raise HTTPException(status_code=400, detail="Подходят только полные читаемые Common или Rare")
 
-    user = db.query(models.User).filter(models.User.id == user_id).first()
+    user = db.query(models.User).filter(models.User.id == user_id).with_for_update().first()
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
 
