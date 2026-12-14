@@ -1508,6 +1508,7 @@ async function colFinish() {
   colFinishInFlight = true;
   colSpinning = false;
 
+  const id = colSpinId;
   const c = colCurrentCase;
   const btn = $("#collectionOpenBtn");
   if (!c) {
@@ -1516,8 +1517,19 @@ async function colFinish() {
   }
 
   try {
-    const data = pendingColResult || (colRequestPromise ? await colRequestPromise : null);
-    if (!data || !data.reward_id) {
+    const data =
+      pendingColResult ||
+      colResultsById.get(id) ||
+      (colRequestPromise ? await colRequestPromise : null);
+
+    if (!data) {
+      throw new Error("Не дождались ответа сервера");
+    }
+    if (data.error) {
+      throw new Error(data.error);
+    }
+    if (!data.reward_id) {
+      console.warn("Ответ /actions/open-collection без reward_id:", data);
       throw new Error("Сервер не вернул выпавший скин");
     }
 
@@ -1581,11 +1593,13 @@ async function colFinish() {
     btn.innerHTML = `<span class="btn-star">✦</span><span class="btn-main">Открыть коллекцию<small>за ${c.price} телифокоинов</small></span>`;
     btn.disabled = tele.coins < c.price;
   } finally {
+    colResultsById.delete(id);
     pendingColResult = null;
     colRequestPromise = null;
     colFinishInFlight = false;
   }
 }
+
 $("#petNameInput").oninput = e => {
   tele.name = e.target.value.slice(0, 16);
   scheduleSave(600);
@@ -2097,6 +2111,8 @@ $("#collectionFastSpinBtn").onclick = () => {
   $("#collectionFastSpinBtn").classList.toggle("green", colFastSpin);
 };
 
+const colResultsById = new Map();
+
 $("#collectionOpenBtn").onclick = () => {
   const stage = $("#collectionOpening");
   const c = COLLECTION_CASES.find(x => x.id === stage.dataset.case);
@@ -2120,32 +2136,38 @@ $("#collectionOpenBtn").onclick = () => {
   btn.disabled = true;
 
   const id = ++colSpinId;
-  colRequestPromise = apiFetch("/actions/open-collection", {
-    method: "POST",
-    body: JSON.stringify({ case_id: c.id })
-  })
-    .then(async res => {
+
+  colRequestPromise = (async () => {
+    try {
+      const res = await apiFetch("/actions/open-collection", {
+        method: "POST",
+        body: JSON.stringify({ case_id: c.id })
+      });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error(data.detail || "Не удалось открыть коллекцию");
+        const errPayload = { error: data.detail || "Не удалось открыть коллекцию", raw: data };
+        colResultsById.set(id, errPayload);
+        if (id === colSpinId) pendingColResult = errPayload;
+        return errPayload;
+      }
+
+      colResultsById.set(id, data);
+      if (id === colSpinId) {
+        pendingColResult = data;
+        const srvReward = collectionSkin(data.reward_id);
+        if (srvReward) {
+          colWinner = srvReward;
+          setColWinnerCard(srvReward);
+        }
       }
       return data;
-    })
-    .then(data => {
-      if (id !== colSpinId) return null;
-      pendingColResult = data;
-      const srvReward = collectionSkin(data.reward_id);
-      if (srvReward) {
-        colWinner = srvReward;
-        setColWinnerCard(srvReward);
-      }
-      return data;
-    })
-    .catch(err => {
-      if (id !== colSpinId) return null;
-      pendingColResult = { error: err.message || "Ошибка при открытии коллекции" };
-      return null;
-    });
+    } catch (err) {
+      const errPayload = { error: err.message || "Ошибка при открытии коллекции" };
+      colResultsById.set(id, errPayload);
+      if (id === colSpinId) pendingColResult = errPayload;
+      return errPayload;
+    }
+  })();
 
   requestAnimationFrame(() => {
     colPlace(COL_START * colTrackMetrics().pitch);
